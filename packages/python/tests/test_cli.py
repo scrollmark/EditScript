@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from editscript.cli import main
+from editscript.errors import EditError
 from editscript.index import Index, Word
 from editscript.project import Project, load_project, save_project
 from editscript.time import RationalTime
@@ -134,6 +135,24 @@ def test_project_roundtrip_preserves_times(tmp_path: Path) -> None:
     assert loaded.index.characters["nikhil"] == "c0"
     raw = json.loads((project_dir / "timeline.json").read_text(encoding="utf-8"))
     assert not _contains_float(raw)
+
+
+def test_load_project_missing_directory_is_not_ready(tmp_path: Path) -> None:
+    missing = tmp_path / "does-not-exist"
+    with pytest.raises(EditError) as exc_info:
+        load_project(missing)
+    assert exc_info.value.code == "NOT_READY"
+    assert not missing.exists()
+
+
+def test_apply_missing_project_is_not_ready(tmp_path: Path, capsys: object) -> None:
+    src = tmp_path / "edit.oe"
+    src.write_text("/peek @intro\n", encoding="utf-8")
+    code = main(["apply", str(src), "--project", str(tmp_path / "typo-proj")])
+    assert code == 1
+    payload = json.loads(capsys.readouterr().err)
+    assert payload["code"] == "NOT_READY"
+    assert not (tmp_path / "typo-proj").exists()
 
 
 def _contains_float(value: object) -> bool:

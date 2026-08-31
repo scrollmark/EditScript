@@ -41,14 +41,18 @@ def _resolve_entity(index: Index, selector: EntitySelector) -> list[tuple[Ration
         return _resolve_quote(index, selector.id)
     if selector.namespace == "speaker":
         return _resolve_speaker(index, selector.id)
+    if selector.namespace is not None:
+        raise EditError("UNRESOLVED_ENTITY", f"unknown namespace {selector.namespace!r}")
     if selector.id in index.characters:
         return _resolve_speaker(index, selector.id)
     if selector.id in index.markers:
         return [index.markers[selector.id]]
     if selector.id in index.clips:
-        return []
+        raise EditError("UNRESOLVED_ENTITY", f"clip {selector.id!r} has no time range")
     if _looks_like_clip(selector.id):
         raise EditError("UNRESOLVED_ENTITY", f"unknown clip {selector.id!r}")
+    if index.markers:
+        raise EditError("UNRESOLVED_ENTITY", f"unknown marker {selector.id!r}")
     raise EditError("UNNAMED_SPEAKER", f"@{selector.id} is not a confirmed character")
 
 

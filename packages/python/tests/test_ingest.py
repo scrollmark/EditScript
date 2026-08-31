@@ -79,6 +79,24 @@ def test_whisper_json_reads_segment_words(tmp_path: Path) -> None:
     assert words[0].end.seconds == Fraction(2, 5)
 
 
+def test_segments_without_word_timestamps_is_parse(tmp_path: Path) -> None:
+    src = tmp_path / "segments-only.json"
+    src.write_text(
+        json.dumps(
+            {
+                "segments": [
+                    {"text": "hello world", "start": 0.0, "end": 1.6},
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(EditError) as exc_info:
+        words_from_whisper_json(src)
+    assert exc_info.value.code == "PARSE"
+    assert "word" in exc_info.value.message.lower()
+
+
 def test_peek_times_evenly_spaced_inclusive() -> None:
     start = _sec(0)
     end = _sec(5)
@@ -331,6 +349,81 @@ def test_peek_range_selector(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
         count=2,
     )
     assert len(paths) == 2
+
+
+def test_peek_maps_through_kept_clip_windows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    media = tmp_path / "talk.mp4"
+    media.write_bytes(b"not a real movie")
+    project_dir = tmp_path / "proj"
+    words = [
+        Word("hello", _sec(0), _sec(1), "c0"),
+        Word("world", _sec(3), _sec(4), "c0"),
+    ]
+    index = Index(
+        words=words,
+        markers={"intro": (_sec(0), _sec(4))},
+        clips={"interview": "a"},
+        characters={"nikhil": "c0"},
+    )
+    clip = Clip(
+        "a",
+        "V1",
+        _sec(0),
+        _sec(1),
+        _sec(3),
+        _sec(4),
+        media_id=str(media),
+    )
+    timeline = Timeline(Fraction(30, 1), [Track("V1", "video", [clip])])
+    save_project(
+        Project(path=project_dir, timeline=timeline, index=index, journal=[], script="")
+    )
+    loaded = load_project(project_dir)
+    ss_times: list[str] = []
+
+    def fake_which(name: str) -> str | None:
+        return "/usr/bin/ffmpeg" if name == "ffmpeg" else None
+
+    def fake_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        ss_times.append(cmd[cmd.index("-ss") + 1])
+        dest = Path(cmd[-1])
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(b"jpeg")
+        return subprocess.CompletedProcess(cmd, 0, stdout=b"", stderr=b"")
+
+    monkeypatch.setattr(shutil, "which", fake_which)
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    paths = peek(loaded, RangeSelector(start={"s": 0}, end={"s": 4}), project_dir / "reviews", count=3)
+    assert len(paths) == 3
+    sources = [Fraction(item) for item in ss_times]
+    assert sources[0] == Fraction(3, 1)
+    assert sources[-1] == Fraction(4, 1)
+    for source in sources:
+        assert source >= Fraction(3, 1)
+        assert source <= Fraction(4, 1)
+
+
+def test_peek_fully_removed_range_is_unresolved(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    media = tmp_path / "talk.mp4"
+    media.write_bytes(b"not a real movie")
+    project_dir = tmp_path / "proj"
+    words = [Word("world", _sec(3), _sec(4), "c0")]
+    index = Index(words=words, markers={}, clips={}, characters={})
+    clip = Clip("a", "V1", _sec(0), _sec(1), _sec(3), _sec(4), media_id=str(media))
+    timeline = Timeline(Fraction(30, 1), [Track("V1", "video", [clip])])
+    save_project(
+        Project(path=project_dir, timeline=timeline, index=index, journal=[], script="")
+    )
+    loaded = load_project(project_dir)
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/ffmpeg" if name == "ffmpeg" else None)
+    with pytest.raises(EditError) as exc_info:
+        peek(loaded, RangeSelector(start={"s": 0}, end={"s": 1}), project_dir / "reviews")
+    assert exc_info.value.code == "UNRESOLVED_ENTITY"
 
 
 def _contains_float(value: object) -> bool:

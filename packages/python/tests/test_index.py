@@ -121,10 +121,29 @@ def test_unknown_clip_is_unresolved() -> None:
     raise AssertionError("expected EditError")
 
 
-def test_known_clip_resolves_without_error() -> None:
+def test_known_clip_without_range_is_unresolved() -> None:
     idx = Index(words=[], markers={}, clips={"clip-18": "media-a"}, characters={})
-    ranges = resolve(idx, EntitySelector(id="clip-18"))
-    assert ranges == []
+    try:
+        resolve(idx, EntitySelector(id="clip-18"))
+    except EditError as err:
+        assert err.code == "UNRESOLVED_ENTITY"
+        return
+    raise AssertionError("expected EditError")
+
+
+def test_unknown_marker_when_markers_exist_is_unresolved() -> None:
+    idx = Index(
+        words=[],
+        markers={"hook": (_sec(0), _sec(1))},
+        clips={},
+        characters={},
+    )
+    try:
+        resolve(idx, EntitySelector(id="intro"))
+    except EditError as err:
+        assert err.code == "UNRESOLVED_ENTITY"
+        return
+    raise AssertionError("expected EditError")
 
 
 def test_pause_query_maps_cluster_gaps() -> None:

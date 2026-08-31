@@ -20,7 +20,7 @@ Examples:
 ```
 oe peek @intro --project DIR
 oe peek @nikhil --project DIR
-oe peek [00:12.4..00:18.2] --project DIR
+oe peek "[00:12.4..00:18.2]" --project DIR
 oe peek @"we launched last year" --project DIR
 ```
 

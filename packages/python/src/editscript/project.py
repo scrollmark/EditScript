@@ -39,6 +39,8 @@ def empty_project(path: Path) -> Project:
 
 
 def load_project(path: Path) -> Project:
+    if not path.is_dir():
+        raise EditError("NOT_READY", f"project directory not found: {path}")
     project = empty_project(path)
     timeline_path = path / TIMELINE_NAME
     index_path = path / INDEX_NAME

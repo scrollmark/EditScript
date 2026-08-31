@@ -10,7 +10,7 @@ from pathlib import Path
 
 from editscript.errors import EditError
 from editscript.index import Index, Word
-from editscript.project import load_project, save_project
+from editscript.project import empty_project, load_project, save_project
 from editscript.time import RationalTime
 from editscript.timeline import Clip, Timeline, Track
 
@@ -40,7 +40,10 @@ def ingest(project_dir: Path, media: Path, transcript: Path | None) -> None:
     duration, fps, size = _probe_media(media_path)
     _require_size(size)
     words = _load_words(media_path, transcript, project_dir)
-    project = load_project(project_dir)
+    if project_dir.is_dir():
+        project = load_project(project_dir)
+    else:
+        project = empty_project(project_dir)
     clip_id = "clip-0"
     zero = RationalTime.from_seconds(Fraction(0, 1))
     clip = Clip(
@@ -193,6 +196,11 @@ def _word_dicts(raw: object) -> list[dict[str, object]]:
             if not isinstance(segment_words, list):
                 continue
             collected.extend(_require_word_dict(item) for item in segment_words)
+        if not collected:
+            raise EditError(
+                "PARSE",
+                "transcript segments have no word timestamps; pass word-level JSON",
+            )
         return collected
     raise EditError("PARSE", "transcript has no word timestamps")
 

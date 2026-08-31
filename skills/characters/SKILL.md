@@ -20,10 +20,10 @@ Read `DIR/index.json`. Group `words` by `speaker_cluster`. For each cluster, not
 v0 peek takes a selector, not a cluster id. Peek a **time range** that covers that cluster’s speech (from the word clocks). Do not invent an `@` name for the cluster.
 
 ```
-oe peek [START..END] --project DIR
+oe peek "[START..END]" --project DIR
 ```
 
-Examples: `oe peek [0s..4s] --project DIR`
+Examples: `oe peek "[0s..4s]" --project DIR`
 
 Stills land in `DIR/reviews/peek-01.jpg` … `peek-06.jpg` (up to 6). **Look at those images.** Peek overwrites the same filenames; copy or rename a cluster’s stills aside if you need more than one cluster on disk at once, or peek and ask about one cluster before the next.
 
