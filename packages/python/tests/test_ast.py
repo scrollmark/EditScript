@@ -1,0 +1,56 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from editscript.ast import Constraint, Op, Script, Selector, script_from_json, script_to_json
+from editscript.errors import EditError
+
+FIXTURE: dict[str, object] = {
+    "version": 1,
+    "scope": {"type": "entity", "id": "intro"},
+    "constraints": [
+        {"name": "preserve", "target": {"type": "entity", "id": "hook"}},
+        {"name": "no-genmedia"},
+    ],
+    "ops": [
+        {
+            "op": "remove",
+            "selector": {
+                "type": "query",
+                "all": [
+                    {"pred": "pause", "cmp": ">", "value": {"ms": 400}},
+                    {"pred": "speaker", "eq": {"type": "entity", "id": "nikhil"}},
+                ],
+            },
+            "params": {"ripple": True},
+        }
+    ],
+}
+
+
+def test_remove_roundtrip_json() -> None:
+    script = script_from_json(FIXTURE)
+    assert script.ops[0].op == "remove"
+    assert script_to_json(script)["version"] == 1
+
+
+def test_remove_roundtrip_preserves_fixture() -> None:
+    script = script_from_json(FIXTURE)
+    assert script_to_json(script) == FIXTURE
+
+
+def test_unknown_version_raises() -> None:
+    raw = dict(FIXTURE)
+    raw["version"] = 2
+    with pytest.raises(EditError) as exc_info:
+        script_from_json(raw)
+    assert exc_info.value.code == "PARSE"
+    assert exc_info.value.message == "unknown version"
+
+
+def test_fixture_validates_against_schema() -> None:
+    jsonschema = pytest.importorskip("jsonschema")
+    schema_path = Path(__file__).resolve().parents[2] / "schema" / "ast.v1.schema.json"
+    schema = json.loads(schema_path.read_text())
+    jsonschema.validate(instance=FIXTURE, schema=schema)

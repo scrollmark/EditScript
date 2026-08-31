@@ -1,0 +1,206 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://editscript.dev/schema/ast.v1.json",
+  "title": "EditScript AST v1",
+  "type": "object",
+  "required": ["version", "constraints", "ops"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "scope": {
+      "$ref": "#/$defs/selector"
+    },
+    "constraints": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/constraint"
+      }
+    },
+    "ops": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/op"
+      }
+    }
+  },
+  "$defs": {
+    "selector": {
+      "oneOf": [
+        { "$ref": "#/$defs/entitySelector" },
+        { "$ref": "#/$defs/rangeSelector" },
+        { "$ref": "#/$defs/querySelector" }
+      ]
+    },
+    "entitySelector": {
+      "type": "object",
+      "required": ["type", "id"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "entity" },
+        "id": { "type": "string" },
+        "namespace": { "type": "string" }
+      }
+    },
+    "rangeSelector": {
+      "type": "object",
+      "required": ["type", "start", "end"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "range" },
+        "start": { "$ref": "#/$defs/timeValue" },
+        "end": { "$ref": "#/$defs/timeValue" },
+        "clock": { "enum": ["src", "tl"] },
+        "entity": { "type": "string" }
+      }
+    },
+    "querySelector": {
+      "type": "object",
+      "required": ["type", "all"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "query" },
+        "all": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/queryPredicate" },
+          "minItems": 1
+        }
+      }
+    },
+    "queryPredicate": {
+      "type": "object",
+      "required": ["pred"],
+      "additionalProperties": false,
+      "properties": {
+        "pred": { "type": "string" },
+        "cmp": {
+          "type": "string",
+          "enum": [">", "<", ">=", "<=", "=", "=="]
+        },
+        "value": { "$ref": "#/$defs/value" },
+        "eq": { "$ref": "#/$defs/selector" }
+      },
+      "oneOf": [
+        { "required": ["cmp", "value"] },
+        { "required": ["eq"] }
+      ]
+    },
+    "constraint": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "target": { "$ref": "#/$defs/selector" },
+        "value": { "$ref": "#/$defs/value" }
+      }
+    },
+    "op": {
+      "type": "object",
+      "required": ["op"],
+      "additionalProperties": false,
+      "properties": {
+        "op": { "type": "string" },
+        "selector": { "$ref": "#/$defs/selector" },
+        "params": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/value" }
+        },
+        "placement": { "$ref": "#/$defs/placement" }
+      }
+    },
+    "placement": {
+      "type": "object",
+      "required": ["track"],
+      "additionalProperties": false,
+      "properties": {
+        "track": {
+          "oneOf": [
+            { "type": "string" },
+            { "$ref": "#/$defs/entitySelector" }
+          ]
+        },
+        "at": { "$ref": "#/$defs/timeValue" }
+      }
+    },
+    "timeValue": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["s"],
+          "additionalProperties": false,
+          "properties": {
+            "s": {
+              "oneOf": [
+                { "type": "string" },
+                { "type": "integer" },
+                { "type": "number" }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["ms"],
+          "additionalProperties": false,
+          "properties": {
+            "ms": { "type": "integer" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["f"],
+          "additionalProperties": false,
+          "properties": {
+            "f": { "type": "integer" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["b"],
+          "additionalProperties": false,
+          "properties": {
+            "b": { "type": "integer" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["tc"],
+          "additionalProperties": false,
+          "properties": {
+            "tc": { "type": "string" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["entity"],
+          "additionalProperties": false,
+          "properties": {
+            "entity": { "type": "string" },
+            "field": { "type": "string" }
+          }
+        }
+      ]
+    },
+    "value": {
+      "oneOf": [
+        { "type": "string" },
+        { "type": "boolean" },
+        { "type": "integer" },
+        { "type": "number" },
+        { "$ref": "#/$defs/timeValue" },
+        { "$ref": "#/$defs/entitySelector" },
+        { "$ref": "#/$defs/rangeSelector" },
+        {
+          "type": "array",
+          "items": { "$ref": "#/$defs/value" }
+        },
+        {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/value" }
+        }
+      ]
+    }
+  }
+}
