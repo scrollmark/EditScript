@@ -47,6 +47,8 @@ class RationalTime:
             if unit == "ms":
                 return cls(seconds=value / 1000)
             if unit == "f":
+                if "." in value_text or value.denominator != 1:
+                    raise EditError("PARSE", f"frame count must be an integer: {text!r}")
                 return cls.from_frames(int(value), fps)
             raise EditError("PARSE", f"unknown time unit: {unit}")
 
