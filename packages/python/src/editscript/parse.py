@@ -179,7 +179,7 @@ class _Parser:
         self._advance()
         if self._peek() == '"':
             entity_id = self._parse_string()
-            result: dict[str, object] = {"type": "entity", "id": entity_id}
+            result: dict[str, object] = {"type": "entity", "id": entity_id, "quoted": True}
             return result
         first = self._parse_ident()
         namespace: str | None = None

@@ -98,6 +98,8 @@ def _format_selector(selector: Selector) -> str:
 def _format_entity(entity: EntitySelector) -> str:
     if entity.namespace is not None:
         return f"@{entity.namespace}:{_format_entity_id(entity.id)}"
+    if entity.quoted:
+        return f"@{_quote_string(entity.id)}"
     return f"@{_format_entity_id(entity.id)}"
 
 

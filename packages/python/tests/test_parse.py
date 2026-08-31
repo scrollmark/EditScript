@@ -127,7 +127,7 @@ def test_entity_forms() -> None:
     assert namespaced.ops[0].selector == EntitySelector(id="nikhil", namespace="speaker")
 
     quoted = parse_oe("/cut @\"we launched last year\"")
-    assert quoted.ops[0].selector == EntitySelector(id="we launched last year")
+    assert quoted.ops[0].selector == EntitySelector(id="we launched last year", quoted=True)
 
     src_range = parse_oe("/cut @interview[src: 2:14..2:20]")
     selector = src_range.ops[0].selector

@@ -16,6 +16,7 @@ class EntitySelector:
     id: str
     type: Literal["entity"] = "entity"
     namespace: str | None = None
+    quoted: bool = False
 
 
 @dataclass
@@ -115,7 +116,10 @@ def _selector_from_json(data: object) -> Selector:
         namespace = obj.get("namespace")
         if namespace is not None and not isinstance(namespace, str):
             raise EditError("PARSE", "entity namespace must be a string")
-        return EntitySelector(id=entity_id, namespace=namespace)
+        quoted_raw = obj.get("quoted", False)
+        if quoted_raw is not False and quoted_raw is not True:
+            raise EditError("PARSE", "entity quoted must be a boolean")
+        return EntitySelector(id=entity_id, namespace=namespace, quoted=quoted_raw)
     if sel_type == "range":
         start = obj.get("start")
         end = obj.get("end")
@@ -235,6 +239,8 @@ def _selector_to_json(selector: Selector) -> dict[str, object]:
         result: dict[str, object] = {"type": "entity", "id": selector.id}
         if selector.namespace is not None:
             result["namespace"] = selector.namespace
+        if selector.quoted:
+            result["quoted"] = True
         return result
     if isinstance(selector, RangeSelector):
         result = {

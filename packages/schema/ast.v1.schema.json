@@ -40,7 +40,8 @@
       "properties": {
         "type": { "const": "entity" },
         "id": { "type": "string" },
-        "namespace": { "type": "string" }
+        "namespace": { "type": "string" },
+        "quoted": { "type": "boolean" }
       }
     },
     "rangeSelector": {
