@@ -16,12 +16,10 @@ from editscript.ast import (
     Selector,
 )
 from editscript.errors import EditError
+from editscript.parse import parse_value_token
 
 _IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*$")
-_UNIT_VALUE_RE = re.compile(r"^-?\d+(?:\.\d+)?[A-Za-z][A-Za-z0-9]*$")
-_DECIMAL_RE = re.compile(r"^-?\d+\.\d+$")
 _TIME_VALUE_SINGLE_KEYS = frozenset({"s", "ms", "f", "b", "tc"})
-_BOOL_WORDS = frozenset({"true", "false"})
 
 
 def format_oe(script: Script) -> str:
@@ -251,13 +249,16 @@ def _format_time_count(value: object) -> str:
 
 
 def _format_string(text: str) -> str:
-    if _is_ident(text) and text not in _BOOL_WORDS:
-        return text
-    if _UNIT_VALUE_RE.fullmatch(text) is not None:
-        return text
-    if _DECIMAL_RE.fullmatch(text) is not None:
+    if _unquoted_reparses_as_string(text):
         return text
     return _quote_string(text)
+
+
+def _unquoted_reparses_as_string(text: str) -> bool:
+    try:
+        return parse_value_token(text) == text
+    except EditError:
+        return False
 
 
 def _quote_string(text: str) -> str:

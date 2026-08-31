@@ -54,6 +54,18 @@ def parse_oe(text: str, *, fps: Fraction = Fraction(30, 1)) -> Script:
     return _Parser(text, fps).parse_script()
 
 
+def parse_value_token(text: str, *, fps: Fraction = Fraction(30, 1)) -> object:
+    parser = _Parser(text, fps)
+    parser._skip_horizontal()
+    if parser._eof():
+        raise EditError("PARSE", "expected value")
+    value = parser._parse_value()
+    parser._skip_horizontal()
+    if not parser._eof():
+        raise EditError("PARSE", "unexpected trailing input")
+    return value
+
+
 class _Parser:
     def __init__(self, text: str, fps: Fraction) -> None:
         self.text = text

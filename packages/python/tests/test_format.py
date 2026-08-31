@@ -62,3 +62,21 @@ def test_roundtrip_times_and_placement() -> None:
     _assert_roundtrip("/music @t [0s..@intro.end] fadeout=2s")
     _assert_roundtrip("/cut [2b..4b]")
     _assert_roundtrip("/cut [400ms..800ms]")
+
+
+def test_roundtrip_duration_shaped_string_param() -> None:
+    once = parse_oe('/title text="2s"')
+    formatted = format_oe(once)
+    twice = parse_oe(formatted)
+    assert script_to_json(once) == script_to_json(twice)
+    assert twice.ops[0].params["text"] == "2s"
+    assert 'text="2s"' in formatted
+
+
+def test_roundtrip_duration_shaped_string_in_list() -> None:
+    once = parse_oe('/mark tags=["400ms"]')
+    formatted = format_oe(once)
+    twice = parse_oe(formatted)
+    assert script_to_json(once) == script_to_json(twice)
+    assert twice.ops[0].params["tags"] == ["400ms"]
+    assert '"400ms"' in formatted
