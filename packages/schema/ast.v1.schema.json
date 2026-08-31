@@ -124,6 +124,16 @@
         "at": { "$ref": "#/$defs/timeValue" }
       }
     },
+    "timeValueKey": {
+      "type": "object",
+      "anyOf": [
+        { "required": ["s"] },
+        { "required": ["ms"] },
+        { "required": ["f"] },
+        { "required": ["b"] },
+        { "required": ["tc"] }
+      ]
+    },
     "timeValue": {
       "oneOf": [
         {
@@ -196,7 +206,7 @@
         },
         {
           "type": "object",
-          "not": { "$ref": "#/$defs/timeValue" },
+          "not": { "$ref": "#/$defs/timeValueKey" },
           "additionalProperties": { "$ref": "#/$defs/value" }
         }
       ]

@@ -21,6 +21,12 @@ def test_parse_mixed_units() -> None:
     assert RationalTime.parse("00:12.4", fps).seconds == Fraction(124, 10)
 
 
+def test_validate_json_rejects_bool_seconds() -> None:
+    with pytest.raises(EditError) as exc_info:
+        RationalTime.validate_json({"s": True})
+    assert exc_info.value.code == "PARSE"
+
+
 def test_parse_rejects_non_integer_frames() -> None:
     fps = Fraction(30, 1)
     with pytest.raises(EditError) as exc_info:

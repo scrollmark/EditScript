@@ -73,7 +73,7 @@ class RationalTime:
         keys = set(obj.keys())
         if keys == {"s"}:
             s = obj["s"]
-            if isinstance(s, int):
+            if type(s) is int:
                 cls.from_seconds(Fraction(s, 1))
             elif isinstance(s, str):
                 if "/" in s:
@@ -86,21 +86,21 @@ class RationalTime:
 
         if keys == {"ms"}:
             ms = obj["ms"]
-            if not isinstance(ms, int):
+            if type(ms) is not int:
                 raise EditError("PARSE", "time value ms must be an integer")
             cls.from_ms(ms)
             return
 
         if keys == {"f"}:
             frames = obj["f"]
-            if not isinstance(frames, int):
+            if type(frames) is not int:
                 raise EditError("PARSE", "time value f must be an integer")
             cls.from_frames(frames, fps)
             return
 
         if keys == {"b"}:
             beats = obj["b"]
-            if not isinstance(beats, int):
+            if type(beats) is not int:
                 raise EditError("PARSE", "time value b must be an integer")
             return
 

@@ -81,6 +81,46 @@ def test_schema_rejects_float_seconds_in_query_value() -> None:
         jsonschema.validate(instance=raw, schema=schema)
 
 
+def test_schema_rejects_string_ms_in_query_value() -> None:
+    jsonschema = pytest.importorskip("jsonschema")
+    schema = _load_schema()
+    raw = {
+        "version": 1,
+        "constraints": [],
+        "ops": [
+            {
+                "op": "remove",
+                "selector": {
+                    "type": "query",
+                    "all": [{"pred": "pause", "cmp": ">", "value": {"ms": "400"}}],
+                },
+            }
+        ],
+    }
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(instance=raw, schema=schema)
+
+
+def test_schema_rejects_bool_seconds_in_query_value() -> None:
+    jsonschema = pytest.importorskip("jsonschema")
+    schema = _load_schema()
+    raw = {
+        "version": 1,
+        "constraints": [],
+        "ops": [
+            {
+                "op": "remove",
+                "selector": {
+                    "type": "query",
+                    "all": [{"pred": "pause", "cmp": ">", "value": {"s": True}}],
+                },
+            }
+        ],
+    }
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(instance=raw, schema=schema)
+
+
 def test_schema_accepts_integer_param() -> None:
     jsonschema = pytest.importorskip("jsonschema")
     schema = _load_schema()
@@ -115,6 +155,26 @@ def test_rejects_float_seconds_in_query_value() -> None:
         script_from_json(raw)
     assert exc_info.value.code == "PARSE"
     assert "float" in exc_info.value.message
+
+
+def test_rejects_bool_seconds_in_range_start() -> None:
+    raw = {
+        "version": 1,
+        "constraints": [],
+        "ops": [
+            {
+                "op": "trim",
+                "selector": {
+                    "type": "range",
+                    "start": {"s": True},
+                    "end": {"s": "20"},
+                },
+            }
+        ],
+    }
+    with pytest.raises(EditError) as exc_info:
+        script_from_json(raw)
+    assert exc_info.value.code == "PARSE"
 
 
 def test_rejects_float_seconds_in_range_start() -> None:
