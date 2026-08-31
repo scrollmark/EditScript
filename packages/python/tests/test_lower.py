@@ -1,0 +1,150 @@
+from fractions import Fraction
+
+import pytest
+
+from editscript.errors import EditError
+from editscript.index import Index, Word
+from editscript.lower import lower
+from editscript.parse import parse_oe
+from editscript.time import RationalTime
+from editscript.timeline import Clip, Timeline, Track
+
+
+def _sec(n: int | Fraction) -> RationalTime:
+    if isinstance(n, Fraction):
+        return RationalTime.from_seconds(n)
+    return RationalTime.from_seconds(Fraction(n, 1))
+
+
+def _clip(cid: str, start: int, dur: int, *, media_id: str = "interview") -> Clip:
+    return Clip(
+        cid,
+        "V1",
+        _sec(start),
+        _sec(dur),
+        _sec(start),
+        _sec(start + dur),
+        media_id=media_id,
+    )
+
+
+def _talking_head() -> tuple[Timeline, Index]:
+    words = [
+        Word("hello", _sec(0), _sec(1), "c0"),
+        Word("world", _sec(3), _sec(4), "c0"),
+    ]
+    idx = Index(
+        words=words,
+        markers={
+            "intro": (_sec(0), _sec(4)),
+            "hook": (_sec(0), _sec(1)),
+        },
+        clips={"interview": "a"},
+        characters={"nikhil": "c0"},
+    )
+    clip = Clip(
+        "a",
+        "V1",
+        _sec(0),
+        _sec(4),
+        _sec(0),
+        _sec(4),
+        media_id="interview",
+    )
+    tl = Timeline(Fraction(30, 1), [Track("V1", "video", [clip])])
+    return tl, idx
+
+
+def test_remove_pauses_extracts() -> None:
+    words = [
+        Word("hello", RationalTime.from_seconds(Fraction(0)), RationalTime.from_seconds(Fraction(1)), "c0"),
+        Word("world", RationalTime.from_seconds(Fraction(3)), RationalTime.from_seconds(Fraction(4)), "c0"),
+    ]
+    idx = Index(words=words, markers={"intro": (RationalTime.from_seconds(Fraction(0)), RationalTime.from_seconds(Fraction(4)))}, clips={"interview": "a"}, characters={"nikhil": "c0"})
+    clip = Clip("a", "V1", RationalTime.from_seconds(Fraction(0)), RationalTime.from_seconds(Fraction(4)), RationalTime.from_seconds(Fraction(0)), RationalTime.from_seconds(Fraction(4)), media_id="interview")
+    tl = Timeline(Fraction(30, 1), [Track("V1", "video", [clip])])
+    script = parse_oe("scope @intro\n/remove where pause > 400ms & speaker=@nikhil ripple\n")
+    out, journal = lower(script, tl, idx)
+    assert out.sequence_duration().seconds < Fraction(4, 1)
+    assert any(step["op"] == "delete" for step in journal)
+
+
+def test_remove_filler_extracts() -> None:
+    words = [
+        Word("hello", _sec(0), _sec(1), "c0"),
+        Word("um", _sec(1), _sec(2), "c0"),
+        Word("world", _sec(2), _sec(3), "c0"),
+    ]
+    idx = Index(
+        words=words,
+        markers={"intro": (_sec(0), _sec(3))},
+        clips={"interview": "a"},
+        characters={"nikhil": "c0"},
+    )
+    tl = Timeline(Fraction(30, 1), [Track("V1", "video", [_clip("a", 0, 3)])])
+    script = parse_oe("/remove filler=[um, uh, like]\n")
+    out, journal = lower(script, tl, idx)
+    assert out.sequence_duration().seconds == Fraction(2, 1)
+    assert any(step["op"] == "delete" for step in journal)
+    remaining_source = [
+        (clip.source_in.seconds, clip.source_out.seconds) for clip in out.tracks[0].clips
+    ]
+    assert remaining_source == [(Fraction(0, 1), Fraction(1, 1)), (Fraction(2, 1), Fraction(3, 1))]
+
+
+def test_cut_keep_ranges_packs_remaining() -> None:
+    tl, idx = _talking_head()
+    script = parse_oe("/cut [1s..3s]\n")
+    out, journal = lower(script, tl, idx)
+    assert out.sequence_duration().seconds == Fraction(2, 1)
+    assert any(step["op"] == "delete" for step in journal)
+    clips = out.tracks[0].clips
+    assert len(clips) == 1
+    assert clips[0].source_in.seconds == Fraction(1, 1)
+    assert clips[0].source_out.seconds == Fraction(3, 1)
+    assert clips[0].start.seconds == Fraction(0, 1)
+
+
+def test_caption_peek_render_are_recorded_not_executed() -> None:
+    tl, idx = _talking_head()
+    original_duration = tl.sequence_duration().seconds
+    script = parse_oe("/caption @intro\n/peek @intro\n/render\n")
+    out, journal = lower(script, tl, idx)
+    assert out.sequence_duration().seconds == original_duration
+    assert [step["op"] for step in journal] == ["caption", "peek", "render"]
+    assert len(out.tracks[0].clips) == 1
+    assert out.tracks[0].clips[0].id == "a"
+
+
+def test_unsupported_op_raises() -> None:
+    tl, idx = _talking_head()
+    script = parse_oe("/music @intro\n")
+    with pytest.raises(EditError) as exc_info:
+        lower(script, tl, idx)
+    assert exc_info.value.code == "UNSUPPORTED_OP"
+
+
+def test_generate_with_no_genmedia_is_constraint() -> None:
+    tl, idx = _talking_head()
+    script = parse_oe("!no-genmedia\n/generate @intro\n")
+    with pytest.raises(EditError) as exc_info:
+        lower(script, tl, idx)
+    assert exc_info.value.code == "CONSTRAINT"
+
+
+def test_preserve_raises_when_target_removed() -> None:
+    tl, idx = _talking_head()
+    script = parse_oe("/cut [3s..4s]\n!preserve @hook\n")
+    with pytest.raises(EditError) as exc_info:
+        lower(script, tl, idx)
+    assert exc_info.value.code == "CONSTRAINT"
+
+
+def test_preserve_survives_pause_extract() -> None:
+    tl, idx = _talking_head()
+    script = parse_oe(
+        "scope @intro\n/remove where pause > 400ms & speaker=@nikhil ripple\n!preserve @hook\n"
+    )
+    out, journal = lower(script, tl, idx)
+    assert out.sequence_duration().seconds < Fraction(4, 1)
+    assert any(step["op"] == "delete" for step in journal)
