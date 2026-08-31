@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from fractions import Fraction
+from pathlib import Path
 
 from editscript.algebra import delete_clip, split
 from editscript.ast import Constraint, Op, Script, Selector
+from editscript.captions import cues_from_index, write_srt
 from editscript.errors import EditError
 from editscript.index import Index, Word, resolve
 from editscript.time import RationalTime
@@ -20,13 +22,14 @@ def lower(
     script: Script,
     timeline: Timeline,
     index: Index,
+    project_dir: Path | None = None,
 ) -> tuple[Timeline, list[dict[str, object]]]:
     _reject_unsupported(script)
     journal: list[dict[str, object]] = []
     current = timeline
     scope = _scope_range(script, index)
     for op in script.ops:
-        current = _apply_op(op, current, index, scope, journal)
+        current = _apply_op(op, current, index, scope, journal, project_dir)
     _assert_preserve(script.constraints, current, index)
     return current, journal
 
@@ -48,7 +51,13 @@ def _apply_op(
     index: Index,
     scope: tuple[RationalTime, RationalTime] | None,
     journal: list[dict[str, object]],
+    project_dir: Path | None,
 ) -> Timeline:
+    if op.op == "caption":
+        journal.append(_recorded_step(op))
+        if project_dir is not None:
+            write_srt(cues_from_index(index, timeline), project_dir / "captions.srt")
+        return timeline
     if op.op in _RECORDED_OPS:
         journal.append(_recorded_step(op))
         return timeline

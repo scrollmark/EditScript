@@ -16,6 +16,7 @@ from editscript.lower import lower
 from editscript.parse import parse_oe
 from editscript.peek import peek
 from editscript.project import journal_to_jsonable, load_project, save_project
+from editscript.render import render
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -49,7 +50,9 @@ def _build_parser() -> argparse.ArgumentParser:
     ingest_cmd.add_argument("--project", type=Path, required=True)
     ingest_cmd.add_argument("--transcript", type=Path, default=None)
 
-    sub.add_parser("render")
+    render_cmd = sub.add_parser("render")
+    render_cmd.add_argument("--project", type=Path, required=True)
+    render_cmd.add_argument("-o", type=Path, required=True, dest="output")
     return parser
 
 
@@ -64,7 +67,7 @@ def _dispatch(args: argparse.Namespace) -> int:
     if command == "peek":
         return _cmd_peek(args.selector, args.project)
     if command == "render":
-        raise EditError("NOT_READY", "render is not implemented")
+        return _cmd_render(args.project, args.output)
     raise EditError("PARSE", f"unknown command: {command}")
 
 
@@ -93,10 +96,16 @@ def _selector_from_cli(text: str, fps: Fraction) -> Selector:
     return script.ops[0].selector
 
 
+def _cmd_render(project_dir: Path, out: Path) -> int:
+    render(project_dir, out)
+    return 0
+
+
 def _cmd_apply(path: Path, project_dir: Path, dry_run: bool) -> int:
     project = load_project(project_dir)
     script = parse_oe(_read_text(path), fps=project.timeline.fps)
-    timeline, journal = lower(script, project.timeline, project.index)
+    write_dir = None if dry_run else project_dir
+    timeline, journal = lower(script, project.timeline, project.index, write_dir)
     printable = journal_to_jsonable(journal)
     print(json.dumps(printable, indent=2))
     if dry_run:

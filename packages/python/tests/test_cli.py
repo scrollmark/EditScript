@@ -1,6 +1,9 @@
 import json
+import shutil
 from fractions import Fraction
 from pathlib import Path
+
+import pytest
 
 from editscript.cli import main
 from editscript.index import Index, Word
@@ -106,8 +109,13 @@ def test_apply_writes_timeline_and_journal(tmp_path: Path, capsys: object) -> No
     assert (project_dir / "script.oe").read_text(encoding="utf-8")
 
 
-def test_render_not_ready(capsys: object) -> None:
-    code = main(["render"])
+def test_render_not_ready(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: object
+) -> None:
+    monkeypatch.setattr(shutil, "which", lambda name: None)
+    code = main(
+        ["render", "--project", str(tmp_path / "proj"), "-o", str(tmp_path / "out.mp4")]
+    )
     assert code == 1
     captured = capsys.readouterr()
     payload = json.loads(captured.err)
