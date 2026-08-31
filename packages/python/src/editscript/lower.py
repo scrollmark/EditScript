@@ -34,8 +34,10 @@ def lower(
 def _reject_unsupported(script: Script) -> None:
     no_genmedia = any(constraint.name == "no-genmedia" for constraint in script.constraints)
     for op in script.ops:
-        if op.op == "generate" and no_genmedia:
-            raise EditError("CONSTRAINT", "!no-genmedia forbids /generate")
+        if op.op == "generate":
+            if no_genmedia:
+                raise EditError("CONSTRAINT", "!no-genmedia forbids /generate")
+            raise EditError("SPEND_REQUIRED", "no plugin registered")
         if op.op not in _SUPPORTED_OPS:
             raise EditError("UNSUPPORTED_OP", f"unsupported verb: {op.op}")
 

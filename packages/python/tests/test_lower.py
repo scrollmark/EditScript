@@ -132,6 +132,14 @@ def test_generate_with_no_genmedia_is_constraint() -> None:
     assert exc_info.value.code == "CONSTRAINT"
 
 
+def test_generate_without_plugin_is_spend_required() -> None:
+    tl, idx = _talking_head()
+    script = parse_oe("/generate @intro\n")
+    with pytest.raises(EditError) as exc_info:
+        lower(script, tl, idx)
+    assert exc_info.value.code == "SPEND_REQUIRED"
+
+
 def test_preserve_raises_when_target_removed() -> None:
     tl, idx = _talking_head()
     script = parse_oe("/cut [3s..4s]\n!preserve @hook\n")
