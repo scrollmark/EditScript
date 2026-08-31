@@ -62,3 +62,65 @@ class RationalTime:
             return cls(seconds=total)
 
         raise EditError("PARSE", f"invalid time: {text!r}")
+
+    @classmethod
+    def validate_json(cls, obj: dict[str, object], fps: Fraction = Fraction(30, 1)) -> None:
+        """Validate a timeValue JSON object without converting it."""
+        for key, val in obj.items():
+            if isinstance(val, float):
+                raise EditError("PARSE", f"time value {key!r} must not be a float")
+
+        keys = set(obj.keys())
+        if keys == {"s"}:
+            s = obj["s"]
+            if isinstance(s, int):
+                cls.from_seconds(Fraction(s, 1))
+            elif isinstance(s, str):
+                if "/" in s:
+                    cls.from_seconds(Fraction(s))
+                else:
+                    cls.from_seconds(_parse_decimal(s))
+            else:
+                raise EditError("PARSE", "time value s must be a string or integer")
+            return
+
+        if keys == {"ms"}:
+            ms = obj["ms"]
+            if not isinstance(ms, int):
+                raise EditError("PARSE", "time value ms must be an integer")
+            cls.from_ms(ms)
+            return
+
+        if keys == {"f"}:
+            frames = obj["f"]
+            if not isinstance(frames, int):
+                raise EditError("PARSE", "time value f must be an integer")
+            cls.from_frames(frames, fps)
+            return
+
+        if keys == {"b"}:
+            beats = obj["b"]
+            if not isinstance(beats, int):
+                raise EditError("PARSE", "time value b must be an integer")
+            return
+
+        if keys == {"tc"}:
+            tc = obj["tc"]
+            if not isinstance(tc, str):
+                raise EditError("PARSE", "time value tc must be a string")
+            cls.parse(tc, fps)
+            return
+
+        if "entity" in keys:
+            entity = obj.get("entity")
+            if not isinstance(entity, str):
+                raise EditError("PARSE", "time value entity must be a string")
+            field = obj.get("field")
+            if field is not None and not isinstance(field, str):
+                raise EditError("PARSE", "time value field must be a string")
+            extra = keys - {"entity", "field"}
+            if extra:
+                raise EditError("PARSE", f"unknown time value keys: {sorted(extra)!r}")
+            return
+
+        raise EditError("PARSE", "invalid time value object")

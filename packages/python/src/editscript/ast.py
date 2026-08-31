@@ -6,6 +6,9 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from editscript.errors import EditError
+from editscript.time import RationalTime
+
+_TIME_VALUE_SINGLE_KEYS = frozenset({"s", "ms", "f", "b", "tc"})
 
 
 @dataclass
@@ -76,6 +79,31 @@ def _require_dict(data: object, label: str) -> dict[str, object]:
     return data
 
 
+def _is_time_value(data: object) -> bool:
+    if not isinstance(data, dict):
+        return False
+    keys = set(data.keys())
+    if len(keys) == 1 and keys <= _TIME_VALUE_SINGLE_KEYS:
+        return True
+    return "entity" in keys and keys <= {"entity", "field"}
+
+
+def _ingest_time_value(data: object) -> object:
+    obj = _require_dict(data, "time value")
+    RationalTime.validate_json(obj)
+    return obj
+
+
+def _ingest_value(data: object) -> object:
+    if _is_time_value(data):
+        return _ingest_time_value(data)
+    if isinstance(data, list):
+        return [_ingest_value(item) for item in data]
+    if isinstance(data, dict):
+        return {key: _ingest_value(val) for key, val in data.items()}
+    return data
+
+
 def _selector_from_json(data: object) -> Selector:
     obj = _require_dict(data, "selector")
     sel_type = obj.get("type")
@@ -99,8 +127,8 @@ def _selector_from_json(data: object) -> Selector:
         if entity is not None and not isinstance(entity, str):
             raise EditError("PARSE", "range entity must be a string")
         return RangeSelector(
-            start=start,
-            end=end,
+            start=_ingest_time_value(start),
+            end=_ingest_time_value(end),
             clock=clock,
             entity=entity,
         )
@@ -120,7 +148,8 @@ def _predicate_from_json(data: object) -> QueryPredicate:
     cmp = obj.get("cmp")
     if cmp is not None and not isinstance(cmp, str):
         raise EditError("PARSE", "query predicate cmp must be a string")
-    value = obj.get("value")
+    value_raw = obj.get("value")
+    value = _ingest_value(value_raw) if value_raw is not None else None
     eq_raw = obj.get("eq")
     eq = _selector_from_json(eq_raw) if eq_raw is not None else None
     return QueryPredicate(pred=pred, cmp=cmp, value=value, eq=eq)
@@ -137,7 +166,8 @@ def _placement_from_json(data: object) -> Placement:
         track = _selector_from_json(track_raw)
         if not isinstance(track, EntitySelector):
             raise EditError("PARSE", "placement track entity must be an entity selector")
-    at = obj.get("at")
+    at_raw = obj.get("at")
+    at = _ingest_time_value(at_raw) if at_raw is not None else None
     return Placement(track=track, at=at)
 
 
@@ -148,7 +178,8 @@ def _constraint_from_json(data: object) -> Constraint:
         raise EditError("PARSE", "constraint requires name")
     target_raw = obj.get("target")
     target = _selector_from_json(target_raw) if target_raw is not None else None
-    value = obj.get("value")
+    value_raw = obj.get("value")
+    value = _ingest_value(value_raw) if value_raw is not None else None
     return Constraint(name=name, target=target, value=value)
 
 
@@ -164,7 +195,8 @@ def _op_from_json(data: object) -> Op:
         raise EditError("PARSE", "op params must be an object")
     placement_raw = obj.get("placement")
     placement = _placement_from_json(placement_raw) if placement_raw is not None else None
-    return Op(op=op, selector=selector, params=dict(params_raw), placement=placement)
+    params = {key: _ingest_value(val) for key, val in params_raw.items()}
+    return Op(op=op, selector=selector, params=params, placement=placement)
 
 
 def script_from_json(data: object) -> Script:

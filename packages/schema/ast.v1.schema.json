@@ -134,8 +134,7 @@
             "s": {
               "oneOf": [
                 { "type": "string" },
-                { "type": "integer" },
-                { "type": "number" }
+                { "type": "integer" }
               ]
             }
           }

@@ -54,3 +54,44 @@ def test_fixture_validates_against_schema() -> None:
     schema_path = Path(__file__).resolve().parents[2] / "schema" / "ast.v1.schema.json"
     schema = json.loads(schema_path.read_text())
     jsonschema.validate(instance=FIXTURE, schema=schema)
+
+
+def test_rejects_float_seconds_in_query_value() -> None:
+    raw = {
+        "version": 1,
+        "constraints": [],
+        "ops": [
+            {
+                "op": "remove",
+                "selector": {
+                    "type": "query",
+                    "all": [{"pred": "pause", "cmp": ">", "value": {"s": 12.4}}],
+                },
+            }
+        ],
+    }
+    with pytest.raises(EditError) as exc_info:
+        script_from_json(raw)
+    assert exc_info.value.code == "PARSE"
+    assert "float" in exc_info.value.message
+
+
+def test_rejects_float_seconds_in_range_start() -> None:
+    raw = {
+        "version": 1,
+        "constraints": [],
+        "ops": [
+            {
+                "op": "trim",
+                "selector": {
+                    "type": "range",
+                    "start": {"s": 12.4},
+                    "end": {"s": "20"},
+                },
+            }
+        ],
+    }
+    with pytest.raises(EditError) as exc_info:
+        script_from_json(raw)
+    assert exc_info.value.code == "PARSE"
+    assert "float" in exc_info.value.message
