@@ -1,0 +1,22 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "editscript"
+version = "0.0.0"
+description = "EditScript language parser and CLI"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+oe = "editscript.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/editscript"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
