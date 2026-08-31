@@ -240,11 +240,17 @@ class _Parser:
         self._expect_word("where")
         self._skip_horizontal()
         preds = [self._parse_pred()]
+        combinator: str | None = None
         while self._continue_statement() and self._peek() in ("&", "|"):
+            op = self._peek()
+            if combinator is not None and op != combinator:
+                raise self._error("PARSE", "mixed '&' and '|' in where without grouping")
+            combinator = op
             self._advance()
             self._skip_horizontal()
             preds.append(self._parse_pred())
-        return {"type": "query", "all": preds}
+        key = "any" if combinator == "|" else "all"
+        return {"type": "query", key: preds}
 
     def _parse_pred(self) -> dict[str, object]:
         name = self._parse_ident()

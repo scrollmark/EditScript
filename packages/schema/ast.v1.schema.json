@@ -57,7 +57,7 @@
     },
     "querySelector": {
       "type": "object",
-      "required": ["type", "all"],
+      "required": ["type"],
       "additionalProperties": false,
       "properties": {
         "type": { "const": "query" },
@@ -65,8 +65,17 @@
           "type": "array",
           "items": { "$ref": "#/$defs/queryPredicate" },
           "minItems": 1
+        },
+        "any": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/queryPredicate" },
+          "minItems": 1
         }
-      }
+      },
+      "oneOf": [
+        { "required": ["all"] },
+        { "required": ["any"] }
+      ]
     },
     "queryPredicate": {
       "type": "object",

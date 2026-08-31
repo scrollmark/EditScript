@@ -78,6 +78,8 @@ def test_tighten_intro_ast_shape() -> None:
 
     remove_pause = script.ops[0]
     assert isinstance(remove_pause.selector, QuerySelector)
+    assert remove_pause.selector.any is None
+    assert remove_pause.selector.all is not None
     assert remove_pause.selector.all[0].pred == "pause"
     assert remove_pause.selector.all[0].cmp == ">"
     assert remove_pause.selector.all[0].value == {"ms": 400}
@@ -140,7 +142,30 @@ def test_duration_tokens_are_json_shaped() -> None:
     script = parse_oe("/remove where pause > 12.4s")
     selector = script.ops[0].selector
     assert isinstance(selector, QuerySelector)
+    assert selector.all is not None
     assert selector.all[0].value == {"s": "12.4"}
+
+
+def test_query_or_emits_any() -> None:
+    script = parse_oe("/remove where speaker=@a | speaker=@b")
+    selector = script.ops[0].selector
+    assert isinstance(selector, QuerySelector)
+    assert selector.all is None
+    assert selector.any is not None
+    assert len(selector.any) == 2
+    assert selector.any[0].pred == "speaker"
+    assert selector.any[0].eq == EntitySelector(id="a")
+    assert selector.any[1].pred == "speaker"
+    assert selector.any[1].eq == EntitySelector(id="b")
+
+
+def test_mixed_and_or_raises_parse() -> None:
+    try:
+        parse_oe("/remove where pause>400ms & speaker=@a | speaker=@b")
+    except EditError as err:
+        assert err.code == "PARSE"
+        return
+    raise AssertionError("expected EditError")
 
 
 def test_negative_frame_param() -> None:
@@ -186,3 +211,7 @@ def test_script_to_json_roundtrip_fixture() -> None:
     assert payload["version"] == 1
     assert payload["scope"] == {"type": "entity", "id": "intro"}
     assert payload["ops"][0]["params"]["ripple"] is True
+    selector = payload["ops"][0]["selector"]
+    assert isinstance(selector, dict)
+    assert "all" in selector
+    assert "any" not in selector

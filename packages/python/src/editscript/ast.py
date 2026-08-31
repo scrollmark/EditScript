@@ -37,7 +37,8 @@ class QueryPredicate:
 
 @dataclass
 class QuerySelector:
-    all: list[QueryPredicate]
+    all: list[QueryPredicate] | None = None
+    any: list[QueryPredicate] | None = None
     type: Literal["query"] = "query"
 
 
@@ -133,10 +134,19 @@ def _selector_from_json(data: object) -> Selector:
             entity=entity,
         )
     if sel_type == "query":
-        all_raw = obj.get("all")
-        if not isinstance(all_raw, list):
-            raise EditError("PARSE", "query selector requires all")
-        return QuerySelector(all=[_predicate_from_json(item) for item in all_raw])
+        has_all = "all" in obj
+        has_any = "any" in obj
+        if has_all == has_any:
+            raise EditError("PARSE", "query selector requires exactly one of all or any")
+        if has_all:
+            all_raw = obj.get("all")
+            if not isinstance(all_raw, list):
+                raise EditError("PARSE", "query selector all must be an array")
+            return QuerySelector(all=[_predicate_from_json(item) for item in all_raw])
+        any_raw = obj.get("any")
+        if not isinstance(any_raw, list):
+            raise EditError("PARSE", "query selector any must be an array")
+        return QuerySelector(any=[_predicate_from_json(item) for item in any_raw])
     raise EditError("PARSE", f"unknown selector type: {sel_type!r}")
 
 
@@ -237,10 +247,22 @@ def _selector_to_json(selector: Selector) -> dict[str, object]:
         if selector.entity is not None:
             result["entity"] = selector.entity
         return result
-    return {
-        "type": "query",
-        "all": [_predicate_to_json(pred) for pred in selector.all],
-    }
+    if isinstance(selector, QuerySelector):
+        has_all = selector.all is not None
+        has_any = selector.any is not None
+        if has_all == has_any:
+            raise EditError("PARSE", "query selector requires exactly one of all or any")
+        if selector.all is not None:
+            return {
+                "type": "query",
+                "all": [_predicate_to_json(pred) for pred in selector.all],
+            }
+        assert selector.any is not None
+        return {
+            "type": "query",
+            "any": [_predicate_to_json(pred) for pred in selector.any],
+        }
+    raise EditError("PARSE", f"unknown selector type: {type(selector)!r}")
 
 
 def _predicate_to_json(pred: QueryPredicate) -> dict[str, object]:
