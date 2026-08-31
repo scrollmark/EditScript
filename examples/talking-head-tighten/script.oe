@@ -1,0 +1,12 @@
+# tighten-intro.oe
+scope @intro
+
+/remove where pause > 400ms & speaker=@nikhil ripple
+/remove filler=["um","uh","like"]
+/music @upbeat-track [0s..@intro.end]
+  volume=-16dB duck=@dialogue:-8dB fadeout=2s
+/caption @dialogue style=@captions.bold
+  words=3..5 emphasize=keywords
+
+!preserve @hook
+!no-genmedia
