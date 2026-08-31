@@ -187,7 +187,6 @@
         { "type": "string" },
         { "type": "boolean" },
         { "type": "integer" },
-        { "type": "number" },
         { "$ref": "#/$defs/timeValue" },
         { "$ref": "#/$defs/entitySelector" },
         { "$ref": "#/$defs/rangeSelector" },
@@ -197,6 +196,7 @@
         },
         {
           "type": "object",
+          "not": { "$ref": "#/$defs/timeValue" },
           "additionalProperties": { "$ref": "#/$defs/value" }
         }
       ]

@@ -49,11 +49,52 @@ def test_unknown_version_raises() -> None:
     assert exc_info.value.message == "unknown version"
 
 
-def test_fixture_validates_against_schema() -> None:
+def _load_schema() -> dict[str, object]:
     jsonschema = pytest.importorskip("jsonschema")
     schema_path = Path(__file__).resolve().parents[2] / "schema" / "ast.v1.schema.json"
-    schema = json.loads(schema_path.read_text())
+    return json.loads(schema_path.read_text())
+
+
+def test_fixture_validates_against_schema() -> None:
+    jsonschema = pytest.importorskip("jsonschema")
+    schema = _load_schema()
     jsonschema.validate(instance=FIXTURE, schema=schema)
+
+
+def test_schema_rejects_float_seconds_in_query_value() -> None:
+    jsonschema = pytest.importorskip("jsonschema")
+    schema = _load_schema()
+    raw = {
+        "version": 1,
+        "constraints": [],
+        "ops": [
+            {
+                "op": "remove",
+                "selector": {
+                    "type": "query",
+                    "all": [{"pred": "pause", "cmp": ">", "value": {"s": 12.4}}],
+                },
+            }
+        ],
+    }
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(instance=raw, schema=schema)
+
+
+def test_schema_accepts_integer_param() -> None:
+    jsonschema = pytest.importorskip("jsonschema")
+    schema = _load_schema()
+    raw = {
+        "version": 1,
+        "constraints": [],
+        "ops": [
+            {
+                "op": "repeat",
+                "params": {"count": 5},
+            }
+        ],
+    }
+    jsonschema.validate(instance=raw, schema=schema)
 
 
 def test_rejects_float_seconds_in_query_value() -> None:
