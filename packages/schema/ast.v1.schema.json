@@ -131,7 +131,27 @@
         { "required": ["ms"] },
         { "required": ["f"] },
         { "required": ["b"] },
-        { "required": ["tc"] }
+        { "required": ["tc"] },
+        { "required": ["entity"] }
+      ]
+    },
+    "valueObjectExclusion": {
+      "anyOf": [
+        { "$ref": "#/$defs/timeValueKey" },
+        {
+          "type": "object",
+          "required": ["type"],
+          "properties": {
+            "type": { "const": "entity" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["type"],
+          "properties": {
+            "type": { "const": "range" }
+          }
+        }
       ]
     },
     "timeValue": {
@@ -206,7 +226,7 @@
         },
         {
           "type": "object",
-          "not": { "$ref": "#/$defs/timeValueKey" },
+          "not": { "$ref": "#/$defs/valueObjectExclusion" },
           "additionalProperties": { "$ref": "#/$defs/value" }
         }
       ]

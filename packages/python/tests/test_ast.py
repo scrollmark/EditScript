@@ -121,6 +121,46 @@ def test_schema_rejects_bool_seconds_in_query_value() -> None:
         jsonschema.validate(instance=raw, schema=schema)
 
 
+def test_schema_accepts_entity_time_value_in_query() -> None:
+    jsonschema = pytest.importorskip("jsonschema")
+    schema = _load_schema()
+    for value in ({"entity": "clip"}, {"entity": "clip", "field": "start"}):
+        raw = {
+            "version": 1,
+            "constraints": [],
+            "ops": [
+                {
+                    "op": "remove",
+                    "selector": {
+                        "type": "query",
+                        "all": [{"pred": "start", "cmp": "=", "value": value}],
+                    },
+                }
+            ],
+        }
+        jsonschema.validate(instance=raw, schema=schema)
+
+
+def test_schema_rejects_invalid_entity_time_value_in_query() -> None:
+    jsonschema = pytest.importorskip("jsonschema")
+    schema = _load_schema()
+    raw = {
+        "version": 1,
+        "constraints": [],
+        "ops": [
+            {
+                "op": "remove",
+                "selector": {
+                    "type": "query",
+                    "all": [{"pred": "start", "cmp": "=", "value": {"entity": 123}}],
+                },
+            }
+        ],
+    }
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(instance=raw, schema=schema)
+
+
 def test_schema_accepts_integer_param() -> None:
     jsonschema = pytest.importorskip("jsonschema")
     schema = _load_schema()
