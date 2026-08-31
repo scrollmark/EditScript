@@ -1,3 +1,4 @@
+import json
 import shutil
 import subprocess
 from fractions import Fraction
@@ -90,22 +91,20 @@ def test_write_srt_uses_millisecond_stamps(tmp_path: Path) -> None:
     assert "2\n00:00:01,500 --> 00:00:02,000\nagain\n" in text
 
 
-def test_lower_caption_writes_srt(tmp_path: Path) -> None:
+def test_lower_caption_does_not_write_srt(tmp_path: Path) -> None:
     words = [
         Word("hello", _sec(0), _sec(1), "c0"),
         Word("world", _sec(3), _sec(4), "c0"),
     ]
-    index = Index(words=words, markers={}, clips={}, characters={})
+    index = Index(words=words, markers={"intro": (_sec(0), _sec(4))}, clips={}, characters={})
     clip = Clip("a", "V1", _sec(0), _sec(1), _sec(3), _sec(4), media_id="interview")
     timeline = Timeline(Fraction(30, 1), [Track("V1", "video", [clip])])
     script = parse_oe("/caption @intro\n")
-    out, journal = lower(script, timeline, index, tmp_path)
+    out, journal = lower(script, timeline, index)
     assert [step["op"] for step in journal] == ["caption"]
+    assert journal[0]["ignored"] == ["selector"]
     assert out.tracks[0].clips[0].id == "a"
-    srt = (tmp_path / "captions.srt").read_text(encoding="utf-8")
-    assert "world" in srt
-    assert "00:00:00,000 --> 00:00:01,000" in srt
-    assert "hello" not in srt
+    assert not (tmp_path / "captions.srt").exists()
 
 
 def test_lower_caption_without_project_dir_does_not_write(tmp_path: Path) -> None:
@@ -244,6 +243,46 @@ def test_apply_caption_dry_run_does_not_write_srt(tmp_path: Path, capsys: object
     assert code == 0
     capsys.readouterr()
     assert not (project_dir / "captions.srt").exists()
+
+
+def test_apply_caption_before_remove_writes_final_timeline_srt(
+    tmp_path: Path, capsys: object
+) -> None:
+    media = tmp_path / "talk.mp4"
+    media.write_bytes(b"not a real movie")
+    project_dir = tmp_path / "proj"
+    words = [
+        Word("hello", _sec(0), _sec(1), "c0"),
+        Word("world", _sec(3), _sec(4), "c0"),
+    ]
+    index = Index(
+        words=words,
+        markers={"intro": (_sec(0), _sec(4))},
+        clips={"interview": "a"},
+        characters={"nikhil": "c0"},
+    )
+    clip = Clip(
+        "a",
+        "V1",
+        _sec(0),
+        _sec(4),
+        _sec(0),
+        _sec(4),
+        media_id=str(media),
+    )
+    timeline = Timeline(Fraction(30, 1), [Track("V1", "video", [clip])])
+    save_project(Project(path=project_dir, timeline=timeline, index=index, journal=[], script=""))
+    src = tmp_path / "edit.oe"
+    src.write_text("/caption @intro\n/remove [0s..1s]\n", encoding="utf-8")
+    code = main(["apply", str(src), "--project", str(project_dir)])
+    assert code == 0
+    captured = capsys.readouterr()
+    journal = json.loads(captured.out)
+    assert journal[0]["op"] == "caption"
+    assert journal[0]["ignored"] == ["selector"]
+    srt = (project_dir / "captions.srt").read_text(encoding="utf-8")
+    assert "world" in srt
+    assert "hello" not in srt
 
 
 def test_cli_render(

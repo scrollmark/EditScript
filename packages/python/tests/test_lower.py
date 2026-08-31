@@ -156,3 +156,55 @@ def test_preserve_survives_pause_extract() -> None:
     out, journal = lower(script, tl, idx)
     assert out.sequence_duration().seconds < Fraction(4, 1)
     assert any(step["op"] == "delete" for step in journal)
+
+
+def test_reapply_remove_pauses_is_constraint() -> None:
+    tl, idx = _talking_head()
+    script = parse_oe(
+        "scope @intro\n/remove where pause > 400ms & speaker=@nikhil ripple\n"
+    )
+    out, _journal = lower(script, tl, idx)
+    remaining = [
+        (clip.source_in.seconds, clip.source_out.seconds) for clip in out.tracks[0].clips
+    ]
+    assert remaining == [(Fraction(0, 1), Fraction(1, 1)), (Fraction(3, 1), Fraction(4, 1))]
+    assert out.sequence_duration().seconds == Fraction(2, 1)
+    with pytest.raises(EditError) as exc_info:
+        lower(script, out, idx)
+    assert exc_info.value.code == "CONSTRAINT"
+    after = [
+        (clip.source_in.seconds, clip.source_out.seconds) for clip in out.tracks[0].clips
+    ]
+    assert after == remaining
+
+
+def test_remove_span_covers_every_overlapping_clip() -> None:
+    clip_a = Clip("a", "V1", _sec(0), _sec(2), _sec(0), _sec(2), media_id="interview")
+    clip_b = Clip("b", "V1", _sec(2), _sec(2), _sec(2), _sec(4), media_id="interview")
+    tl = Timeline(Fraction(30, 1), [Track("V1", "video", [clip_a, clip_b])])
+    idx = Index(words=[], markers={}, clips={}, characters={})
+    script = parse_oe("/remove [1s..3s]\n")
+    out, journal = lower(script, tl, idx)
+    remaining = [
+        (clip.source_in.seconds, clip.source_out.seconds) for clip in out.tracks[0].clips
+    ]
+    assert remaining == [(Fraction(0, 1), Fraction(1, 1)), (Fraction(3, 1), Fraction(4, 1))]
+    assert out.sequence_duration().seconds == Fraction(2, 1)
+    assert any(step["op"] == "delete" for step in journal)
+
+
+def test_cut_known_clip_without_range_is_unresolved() -> None:
+    tl, idx = _talking_head()
+    script = parse_oe("/cut @interview\n")
+    with pytest.raises(EditError) as exc_info:
+        lower(script, tl, idx)
+    assert exc_info.value.code == "UNRESOLVED_ENTITY"
+
+
+def test_caption_journals_ignored_selector_and_words() -> None:
+    tl, idx = _talking_head()
+    script = parse_oe("/caption @intro words=1..2\n")
+    out, journal = lower(script, tl, idx)
+    assert out.tracks[0].clips[0].id == "a"
+    assert journal[0]["op"] == "caption"
+    assert journal[0]["ignored"] == ["selector", "words"]

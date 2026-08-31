@@ -3,11 +3,9 @@
 from __future__ import annotations
 
 from fractions import Fraction
-from pathlib import Path
 
 from editscript.algebra import delete_clip, split
 from editscript.ast import Constraint, Op, Script, Selector
-from editscript.captions import cues_from_index, write_srt
 from editscript.errors import EditError
 from editscript.index import Index, Word, resolve
 from editscript.time import RationalTime
@@ -22,14 +20,13 @@ def lower(
     script: Script,
     timeline: Timeline,
     index: Index,
-    project_dir: Path | None = None,
 ) -> tuple[Timeline, list[dict[str, object]]]:
     _reject_unsupported(script)
     journal: list[dict[str, object]] = []
     current = timeline
     scope = _scope_range(script, index)
     for op in script.ops:
-        current = _apply_op(op, current, index, scope, journal, project_dir)
+        current = _apply_op(op, current, index, scope, journal)
     _assert_preserve(script.constraints, current, index)
     return current, journal
 
@@ -51,12 +48,9 @@ def _apply_op(
     index: Index,
     scope: tuple[RationalTime, RationalTime] | None,
     journal: list[dict[str, object]],
-    project_dir: Path | None,
 ) -> Timeline:
     if op.op == "caption":
-        journal.append(_recorded_step(op))
-        if project_dir is not None:
-            write_srt(cues_from_index(index, timeline), project_dir / "captions.srt")
+        journal.append(_caption_step(op))
         return timeline
     if op.op in _RECORDED_OPS:
         journal.append(_recorded_step(op))
@@ -80,6 +74,18 @@ def _recorded_step(op: Op) -> dict[str, object]:
         step["params"] = dict(op.params)
     if op.placement is not None:
         step["placement"] = op.placement
+    return step
+
+
+def _caption_step(op: Op) -> dict[str, object]:
+    step = _recorded_step(op)
+    ignored: list[str] = []
+    if op.selector is not None:
+        ignored.append("selector")
+    if "words" in op.params:
+        ignored.append("words")
+    if ignored:
+        step["ignored"] = ignored
     return step
 
 
@@ -148,9 +154,7 @@ def _cut_window(
         return scope
     clips: list[Clip] = []
     for start, end in keep:
-        clip = _best_clip_for_range(timeline, start.seconds, end.seconds)
-        if clip is not None:
-            clips.append(clip)
+        clips.extend(_clips_overlapping_source(timeline, start.seconds, end.seconds))
     if not clips:
         return None
     lo = min(clip.source_in.seconds for clip in clips)
@@ -196,13 +200,21 @@ def _extract_span(
 ) -> Timeline:
     if end.seconds <= start.seconds:
         return timeline
-    clip = _best_clip_for_range(timeline, start.seconds, end.seconds)
-    if clip is None:
-        return timeline
-    tl_start, tl_end = _range_on_clip(clip, start.seconds, end.seconds)
-    if tl_end <= tl_start:
-        return timeline
-    return _extract_clip_span(timeline, clip, tl_start, tl_end, journal)
+    clips = _clips_overlapping_source(timeline, start.seconds, end.seconds)
+    if not clips:
+        raise EditError(
+            "CONSTRAINT",
+            f"range {start.seconds}..{end.seconds} has no source overlap on the current timeline",
+        )
+    current = timeline
+    ordered = sorted(clips, key=lambda clip: clip.start.seconds, reverse=True)
+    for clip in ordered:
+        live = _clip_by_id(current, clip.id)
+        tl_start, tl_end = _range_on_clip(live, start.seconds, end.seconds)
+        if tl_end <= tl_start:
+            continue
+        current = _extract_clip_span(current, live, tl_start, tl_end, journal)
+    return current
 
 
 def _extract_clip_span(
@@ -235,15 +247,12 @@ def _extract_clip_span(
 
 def _range_on_clip(clip: Clip, start: Fraction, end: Fraction) -> tuple[Fraction, Fraction]:
     src_overlap = _overlap(clip.source_in.seconds, clip.source_out.seconds, start, end)
-    if src_overlap is not None:
-        a, b = src_overlap
-        tl_a = clip.start.seconds + (a - clip.source_in.seconds) / clip.rate
-        tl_b = clip.start.seconds + (b - clip.source_in.seconds) / clip.rate
-        return tl_a, tl_b
-    tl_overlap = _overlap(clip.start.seconds, _clip_end(clip), start, end)
-    if tl_overlap is not None:
-        return tl_overlap
-    return start, start
+    if src_overlap is None:
+        return clip.start.seconds, clip.start.seconds
+    a, b = src_overlap
+    tl_a = clip.start.seconds + (a - clip.source_in.seconds) / clip.rate
+    tl_b = clip.start.seconds + (b - clip.source_in.seconds) / clip.rate
+    return tl_a, tl_b
 
 
 def _clip_id_starting_at(timeline: Timeline, track_id: str, start: Fraction) -> str:
@@ -253,22 +262,19 @@ def _clip_id_starting_at(timeline: Timeline, track_id: str, start: Fraction) -> 
     raise EditError("UNRESOLVED_ENTITY", f"no clip on {track_id!r} starting at {start}")
 
 
-def _best_clip_for_range(timeline: Timeline, start: Fraction, end: Fraction) -> Clip | None:
-    best: Clip | None = None
-    best_overlap = Fraction(0)
+def _clip_by_id(timeline: Timeline, clip_id: str) -> Clip:
     for clip in _iter_clips(timeline):
-        overlap = _overlap_len(clip.source_in.seconds, clip.source_out.seconds, start, end)
-        if overlap > best_overlap:
-            best = clip
-            best_overlap = overlap
-    if best is not None:
-        return best
+        if clip.id == clip_id:
+            return clip
+    raise EditError("UNRESOLVED_ENTITY", f"clip {clip_id!r} not found")
+
+
+def _clips_overlapping_source(timeline: Timeline, start: Fraction, end: Fraction) -> list[Clip]:
+    clips: list[Clip] = []
     for clip in _iter_clips(timeline):
-        overlap = _overlap_len(clip.start.seconds, _clip_end(clip), start, end)
-        if overlap > best_overlap:
-            best = clip
-            best_overlap = overlap
-    return best
+        if _overlap_len(clip.source_in.seconds, clip.source_out.seconds, start, end) > 0:
+            clips.append(clip)
+    return clips
 
 
 def _assert_preserve(constraints: list[Constraint], timeline: Timeline, index: Index) -> None:

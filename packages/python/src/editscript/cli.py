@@ -9,6 +9,7 @@ from fractions import Fraction
 from pathlib import Path
 
 from editscript.ast import Selector, script_to_json
+from editscript.captions import cues_from_index, write_srt
 from editscript.errors import EditError
 from editscript.format import format_oe
 from editscript.ingest import ingest
@@ -104,12 +105,13 @@ def _cmd_render(project_dir: Path, out: Path) -> int:
 def _cmd_apply(path: Path, project_dir: Path, dry_run: bool) -> int:
     project = load_project(project_dir)
     script = parse_oe(_read_text(path), fps=project.timeline.fps)
-    write_dir = None if dry_run else project_dir
-    timeline, journal = lower(script, project.timeline, project.index, write_dir)
+    timeline, journal = lower(script, project.timeline, project.index)
     printable = journal_to_jsonable(journal)
     print(json.dumps(printable, indent=2))
     if dry_run:
         return 0
+    if any(step.get("op") == "caption" for step in journal):
+        write_srt(cues_from_index(project.index, timeline), project_dir / "captions.srt")
     project.timeline = timeline
     project.journal.append(printable)
     project.script = format_oe(script)
