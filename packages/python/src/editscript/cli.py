@@ -1,17 +1,20 @@
-"""EditScript CLI: parse, apply, and later peek/ingest/render."""
+"""EditScript CLI: parse, apply, ingest, peek, and render."""
 
 from __future__ import annotations
 
 import argparse
 import json
 import sys
+from fractions import Fraction
 from pathlib import Path
 
-from editscript.ast import script_to_json
+from editscript.ast import Selector, script_to_json
 from editscript.errors import EditError
 from editscript.format import format_oe
+from editscript.ingest import ingest
 from editscript.lower import lower
 from editscript.parse import parse_oe
+from editscript.peek import peek
 from editscript.project import journal_to_jsonable, load_project, save_project
 
 
@@ -37,8 +40,15 @@ def _build_parser() -> argparse.ArgumentParser:
     apply_cmd.add_argument("--project", type=Path, required=True)
     apply_cmd.add_argument("--dry-run", action="store_true")
 
-    sub.add_parser("peek")
-    sub.add_parser("ingest")
+    peek_cmd = sub.add_parser("peek")
+    peek_cmd.add_argument("selector")
+    peek_cmd.add_argument("--project", type=Path, required=True)
+
+    ingest_cmd = sub.add_parser("ingest")
+    ingest_cmd.add_argument("media", type=Path)
+    ingest_cmd.add_argument("--project", type=Path, required=True)
+    ingest_cmd.add_argument("--transcript", type=Path, default=None)
+
     sub.add_parser("render")
     return parser
 
@@ -49,8 +59,12 @@ def _dispatch(args: argparse.Namespace) -> int:
         return _cmd_parse(args.file)
     if command == "apply":
         return _cmd_apply(args.file, args.project, args.dry_run)
-    if command in {"peek", "ingest", "render"}:
-        raise EditError("NOT_READY", f"{command} is not implemented")
+    if command == "ingest":
+        return _cmd_ingest(args.project, args.media, args.transcript)
+    if command == "peek":
+        return _cmd_peek(args.selector, args.project)
+    if command == "render":
+        raise EditError("NOT_READY", "render is not implemented")
     raise EditError("PARSE", f"unknown command: {command}")
 
 
@@ -58,6 +72,25 @@ def _cmd_parse(path: Path) -> int:
     script = parse_oe(_read_text(path))
     print(json.dumps(script_to_json(script), indent=2))
     return 0
+
+
+def _cmd_ingest(project_dir: Path, media: Path, transcript: Path | None) -> int:
+    ingest(project_dir, media, transcript)
+    return 0
+
+
+def _cmd_peek(selector_text: str, project_dir: Path) -> int:
+    project = load_project(project_dir)
+    selector = _selector_from_cli(selector_text, project.timeline.fps)
+    peek(project, selector, project_dir / "reviews")
+    return 0
+
+
+def _selector_from_cli(text: str, fps: Fraction) -> Selector:
+    script = parse_oe(f"/peek {text}", fps=fps)
+    if not script.ops or script.ops[0].selector is None:
+        raise EditError("PARSE", "peek requires a selector")
+    return script.ops[0].selector
 
 
 def _cmd_apply(path: Path, project_dir: Path, dry_run: bool) -> int:

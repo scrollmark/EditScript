@@ -106,14 +106,13 @@ def test_apply_writes_timeline_and_journal(tmp_path: Path, capsys: object) -> No
     assert (project_dir / "script.oe").read_text(encoding="utf-8")
 
 
-def test_peek_ingest_render_not_ready(capsys: object) -> None:
-    for command in ("peek", "ingest", "render"):
-        code = main([command])
-        assert code == 1
-        captured = capsys.readouterr()
-        payload = json.loads(captured.err)
-        assert payload["ok"] is False
-        assert payload["code"] == "NOT_READY"
+def test_render_not_ready(capsys: object) -> None:
+    code = main(["render"])
+    assert code == 1
+    captured = capsys.readouterr()
+    payload = json.loads(captured.err)
+    assert payload["ok"] is False
+    assert payload["code"] == "NOT_READY"
 
 
 def test_project_roundtrip_preserves_times(tmp_path: Path) -> None:
