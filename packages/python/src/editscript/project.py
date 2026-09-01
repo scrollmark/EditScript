@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, fields, is_dataclass
+from dataclasses import dataclass, field, fields, is_dataclass
 from fractions import Fraction
 from pathlib import Path
 
 from editscript.errors import EditError
 from editscript.index import Index, Word
+from editscript.media import AssetRecord
 from editscript.time import RationalTime
 from editscript.timeline import Clip, Timeline, Track
 
@@ -17,6 +18,8 @@ INDEX_NAME = "index.json"
 CHARACTERS_NAME = "characters.json"
 JOURNAL_NAME = "journal.jsonl"
 SCRIPT_NAME = "script.oe"
+BASELINE_NAME = "baseline.json"
+ASSETS_NAME = "assets.json"
 
 
 @dataclass
@@ -26,6 +29,8 @@ class Project:
     index: Index
     journal: list[list[dict[str, object]]]
     script: str
+    baseline: Timeline | None = None
+    assets: dict[str, AssetRecord] = field(default_factory=dict)
 
 
 def empty_project(path: Path) -> Project:
@@ -49,6 +54,10 @@ def load_project(path: Path) -> Project:
     script_path = path / SCRIPT_NAME
     if timeline_path.exists():
         project.timeline = _timeline_from_json(_read_json(timeline_path))
+    if (path / BASELINE_NAME).exists():
+        project.baseline = _timeline_from_json(_read_json(path / BASELINE_NAME))
+    if (path / ASSETS_NAME).exists():
+        project.assets = _assets_from_json(_read_json(path / ASSETS_NAME))
     if index_path.exists():
         project.index = _index_from_json(_read_json(index_path), project.timeline.fps)
     if characters_path.exists():
@@ -69,6 +78,10 @@ def load_project(path: Path) -> Project:
 def save_project(project: Project) -> None:
     project.path.mkdir(parents=True, exist_ok=True)
     _write_json(project.path / TIMELINE_NAME, _timeline_to_json(project.timeline))
+    if project.baseline is not None:
+        _write_json(project.path / BASELINE_NAME, _timeline_to_json(project.baseline))
+    if project.assets:
+        _write_json(project.path / ASSETS_NAME, _assets_to_json(project.assets))
     _write_json(project.path / INDEX_NAME, _index_to_json(project.index))
     _write_json(project.path / CHARACTERS_NAME, dict(project.index.characters))
     journal_text = _journal_to_text(project.journal)
@@ -164,7 +177,7 @@ def _read_json(path: Path) -> object:
 
 
 def _write_json(path: Path, data: object) -> None:
-    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
 def _require_dict(data: object, label: str) -> dict[str, object]:
@@ -357,3 +370,37 @@ def _journal_from_text(text: str) -> list[list[dict[str, object]]]:
             steps.append({str(key): value for key, value in item.items()})
         entries.append(steps)
     return entries
+
+
+def resolve_baseline(project: Project, *, persist: bool) -> Timeline:
+    if project.baseline is not None:
+        return project.baseline
+    if project.journal:
+        raise EditError("NOT_READY", "missing baseline.json — re-ingest")
+    if persist:
+        project.baseline = project.timeline
+        project.path.mkdir(parents=True, exist_ok=True)
+        _write_json(project.path / BASELINE_NAME, _timeline_to_json(project.baseline))
+    return project.timeline
+
+
+def _assets_to_json(assets: dict[str, AssetRecord]) -> dict[str, object]:
+    packed: dict[str, object] = {}
+    for media_id, record in assets.items():
+        packed[media_id] = {"filename": record.filename, "paths": list(record.paths)}
+    return {"assets": packed}
+
+
+def _assets_from_json(data: object) -> dict[str, AssetRecord]:
+    obj = _require_dict(data, "assets file")
+    raw = _require_dict(obj.get("assets", {}), "assets")
+    result: dict[str, AssetRecord] = {}
+    for media_id, item in raw.items():
+        entry = _require_dict(item, "asset")
+        paths_raw = _require_list(entry.get("paths", []), "asset paths")
+        paths = [_require_str(path, "asset path") for path in paths_raw]
+        result[str(media_id)] = AssetRecord(
+            filename=_require_str(entry.get("filename"), "asset filename"),
+            paths=paths,
+        )
+    return result

@@ -11,8 +11,9 @@ from editscript.ast import RangeSelector, UnionSelector
 from editscript.cli import main
 from editscript.errors import EditError
 from editscript.index import Index, Word
+from editscript.media import AssetRecord
 from editscript.peek import apply_peek_cli_clock
-from editscript.project import Project, load_project, save_project
+from editscript.project import Project, load_project, resolve_baseline, save_project
 from editscript.time import RationalTime
 from editscript.timeline import Clip, Timeline, Track
 
@@ -281,3 +282,69 @@ def _contains_float(value: object) -> bool:
     if isinstance(value, list):
         return any(_contains_float(item) for item in value)
     return False
+
+
+def test_write_json_sorts_object_keys(tmp_path: Path) -> None:
+    project_dir = tmp_path / "proj"
+    save_project(_sample_project(project_dir))
+    raw = json.loads((project_dir / "timeline.json").read_text(encoding="utf-8"))
+    clip = raw["tracks"][0]["clips"][0]
+    assert list(clip.keys()) == sorted(clip.keys())
+    assert list(clip.keys())[0] == "duration"
+
+
+def test_save_roundtrip_baseline_and_assets(tmp_path: Path) -> None:
+    project_dir = tmp_path / "proj"
+    project = _sample_project(project_dir)
+    media_id = "sha256:" + ("ab" * 32)
+    project.baseline = project.timeline
+    project.assets = {
+        media_id: AssetRecord(filename="talk.mp4", paths=["talk.mp4", "/abs/talk.mp4"])
+    }
+    save_project(project)
+    loaded = load_project(project_dir)
+    assert loaded.baseline is not None
+    assert loaded.baseline.tracks[0].clips[0].id == "a"
+    assert loaded.assets[media_id].filename == "talk.mp4"
+    assert loaded.assets[media_id].paths[0] == "talk.mp4"
+
+
+def test_save_without_baseline_does_not_delete_file(tmp_path: Path) -> None:
+    project_dir = tmp_path / "proj"
+    project = _sample_project(project_dir)
+    project.baseline = project.timeline
+    save_project(project)
+    stripped = _sample_project(project_dir)
+    save_project(stripped)
+    assert (project_dir / "baseline.json").is_file()
+
+
+def test_resolve_baseline_persists_when_journal_empty(tmp_path: Path) -> None:
+    project_dir = tmp_path / "proj"
+    project = _sample_project(project_dir)
+    save_project(project)
+    loaded = load_project(project_dir)
+    assert loaded.baseline is None
+    timeline = resolve_baseline(loaded, persist=True)
+    assert timeline.tracks[0].clips[0].id == "a"
+    assert (project_dir / "baseline.json").is_file()
+
+
+def test_resolve_baseline_dry_does_not_write(tmp_path: Path) -> None:
+    project_dir = tmp_path / "proj"
+    save_project(_sample_project(project_dir))
+    loaded = load_project(project_dir)
+    resolve_baseline(loaded, persist=False)
+    assert not (project_dir / "baseline.json").exists()
+
+
+def test_resolve_baseline_missing_with_journal_is_not_ready(tmp_path: Path) -> None:
+    project_dir = tmp_path / "proj"
+    project = _sample_project(project_dir)
+    project.journal = [[{"op": "delete"}]]
+    save_project(project)
+    loaded = load_project(project_dir)
+    with pytest.raises(EditError) as exc_info:
+        resolve_baseline(loaded, persist=True)
+    assert exc_info.value.code == "NOT_READY"
+    assert "re-ingest" in exc_info.value.message
