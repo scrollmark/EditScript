@@ -24,7 +24,7 @@ def lower(
     _reject_unsupported(script)
     journal: list[dict[str, object]] = []
     current = timeline
-    scope = _scope_range(script, index)
+    scope = _scope_range(script, index, timeline)
     for op in script.ops:
         current = _apply_op(op, current, index, scope, journal)
     _assert_preserve(script.constraints, current, index)
@@ -56,10 +56,10 @@ def _apply_op(
         journal.append(_recorded_step(op))
         return timeline
     if op.op == "remove":
-        ranges = _remove_ranges(op, index, scope)
+        ranges = _remove_ranges(op, index, scope, timeline)
         return _extract_ranges(timeline, ranges, journal)
     if op.op == "cut":
-        keep = _selector_ranges(op.selector, index, scope)
+        keep = _selector_ranges(op.selector, index, scope, timeline)
         window = _cut_window(timeline, keep, scope)
         discarded = _complement(keep, window) if window is not None else []
         return _extract_ranges(timeline, discarded, journal)
@@ -89,10 +89,14 @@ def _caption_step(op: Op) -> dict[str, object]:
     return step
 
 
-def _scope_range(script: Script, index: Index) -> tuple[RationalTime, RationalTime] | None:
+def _scope_range(
+    script: Script,
+    index: Index,
+    timeline: Timeline,
+) -> tuple[RationalTime, RationalTime] | None:
     if script.scope is None:
         return None
-    ranges = resolve(index, script.scope)
+    ranges = resolve(index, script.scope, timeline)
     if not ranges:
         return None
     start = min(item[0].seconds for item in ranges)
@@ -104,10 +108,11 @@ def _remove_ranges(
     op: Op,
     index: Index,
     scope: tuple[RationalTime, RationalTime] | None,
+    timeline: Timeline,
 ) -> list[tuple[RationalTime, RationalTime]]:
     ranges: list[tuple[RationalTime, RationalTime]] = []
     if op.selector is not None:
-        ranges.extend(resolve(index, op.selector))
+        ranges.extend(resolve(index, op.selector, timeline))
     filler = op.params.get("filler")
     if filler is not None:
         ranges.extend(_filler_ranges(index, filler))
@@ -118,10 +123,11 @@ def _selector_ranges(
     selector: Selector | None,
     index: Index,
     scope: tuple[RationalTime, RationalTime] | None,
+    timeline: Timeline,
 ) -> list[tuple[RationalTime, RationalTime]]:
     if selector is None:
         return []
-    return _intersect(_merge_ranges(resolve(index, selector)), scope)
+    return _intersect(_merge_ranges(resolve(index, selector, timeline)), scope)
 
 
 def _filler_ranges(index: Index, filler: object) -> list[tuple[RationalTime, RationalTime]]:
@@ -281,7 +287,7 @@ def _assert_preserve(constraints: list[Constraint], timeline: Timeline, index: I
     for constraint in constraints:
         if constraint.name != "preserve" or constraint.target is None:
             continue
-        for start, end in resolve(index, constraint.target):
+        for start, end in resolve(index, constraint.target, timeline):
             words = _words_overlapping(index, start, end)
             if words:
                 for word in words:

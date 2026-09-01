@@ -1,11 +1,12 @@
 from fractions import Fraction
 
-from editscript.ast import EntitySelector, QueryPredicate, QuerySelector, script_from_json, script_to_json
+from editscript.ast import EntitySelector, QueryPredicate, QuerySelector, RangeSelector, UnionSelector, script_from_json, script_to_json
 from editscript.characters import freeze_character
 from editscript.errors import EditError
 from editscript.index import Index, Word, resolve
 from editscript.parse import parse_oe
 from editscript.time import RationalTime
+from editscript.timeline import Clip, Timeline, Track
 
 
 def _sec(n: int | float | Fraction) -> RationalTime:
@@ -227,3 +228,54 @@ def test_quoted_entity_json_roundtrip() -> None:
     assert isinstance(selector, EntitySelector)
     assert selector.quoted is True
     assert script_to_json(script) == raw
+
+
+def _tl_clip() -> Timeline:
+    clip = Clip(
+        "clip-0",
+        "V1",
+        _sec(0),
+        _sec(4),
+        _sec(8),
+        _sec(12),
+        media_id="talk",
+    )
+    return Timeline(Fraction(30, 1), [Track("V1", "video", [clip])])
+
+
+def test_resolve_union_concatenates_ranges() -> None:
+    idx = Index(words=[], markers={}, clips={}, characters={})
+    selector = UnionSelector(
+        items=[
+            RangeSelector(start={"s": 1}, end={"s": 2}),
+            RangeSelector(start={"s": 8}, end={"s": 10}),
+        ]
+    )
+    ranges = resolve(idx, selector)
+    assert [(item[0].seconds, item[1].seconds) for item in ranges] == [
+        (Fraction(1, 1), Fraction(2, 1)),
+        (Fraction(8, 1), Fraction(10, 1)),
+    ]
+
+
+def test_resolve_tl_range_maps_to_source() -> None:
+    idx = Index(words=[], markers={}, clips={}, characters={})
+    timeline = _tl_clip()
+    ranges = resolve(
+        idx,
+        RangeSelector(start={"s": 0}, end={"s": 2}, clock="tl"),
+        timeline,
+    )
+    assert len(ranges) == 1
+    assert ranges[0][0].seconds == Fraction(8, 1)
+    assert ranges[0][1].seconds == Fraction(10, 1)
+
+
+def test_resolve_tl_range_without_timeline_is_parse() -> None:
+    idx = Index(words=[], markers={}, clips={}, characters={})
+    try:
+        resolve(idx, RangeSelector(start={"s": 0}, end={"s": 1}, clock="tl"))
+    except EditError as err:
+        assert err.code == "PARSE"
+        return
+    raise AssertionError("expected EditError")

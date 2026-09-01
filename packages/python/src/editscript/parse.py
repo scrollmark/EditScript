@@ -240,22 +240,7 @@ class _Parser:
         return rng
 
     def _parse_range(self) -> dict[str, object]:
-        if self._peek() != "[":
-            raise self._error("PARSE", "expected '['")
-        self._advance()
-        self._skip_horizontal()
-        start = self._parse_time()
-        self._skip_horizontal()
-        if not self._starts_with(".."):
-            raise self._error("PARSE", "expected '..' in range")
-        self._advance(2)
-        self._skip_horizontal()
-        end = self._parse_time()
-        self._skip_horizontal()
-        if self._peek() != "]":
-            raise self._error("PARSE", "expected ']'")
-        self._advance()
-        return {"type": "range", "start": start, "end": end}
+        return self._parse_timespec_brackets()
 
     def _parse_query(self) -> dict[str, object]:
         self._expect_word("where")

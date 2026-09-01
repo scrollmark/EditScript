@@ -5,9 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from fractions import Fraction
 
-from editscript.ast import EntitySelector, QueryPredicate, QuerySelector, RangeSelector, Selector
+from editscript.ast import EntitySelector, QueryPredicate, QuerySelector, RangeSelector, Selector, UnionSelector
 from editscript.errors import EditError
 from editscript.time import RationalTime
+from editscript.timeline import Timeline
 
 
 @dataclass(frozen=True)
@@ -26,13 +27,22 @@ class Index:
     characters: dict[str, str]
 
 
-def resolve(index: Index, selector: Selector) -> list[tuple[RationalTime, RationalTime]]:
+def resolve(
+    index: Index,
+    selector: Selector,
+    timeline: Timeline | None = None,
+) -> list[tuple[RationalTime, RationalTime]]:
     if isinstance(selector, EntitySelector):
         return _resolve_entity(index, selector)
     if isinstance(selector, RangeSelector):
-        return _resolve_range(index, selector)
+        return _resolve_range(index, selector, timeline)
     if isinstance(selector, QuerySelector):
         return _resolve_query(index, selector)
+    if isinstance(selector, UnionSelector):
+        ranges: list[tuple[RationalTime, RationalTime]] = []
+        for item in selector.items:
+            ranges.extend(resolve(index, item, timeline))
+        return ranges
     raise EditError("PARSE", f"unknown selector type: {type(selector)!r}")
 
 
@@ -88,10 +98,42 @@ def _resolve_quote(index: Index, quote: str) -> list[tuple[RationalTime, Rationa
     return ranges
 
 
-def _resolve_range(index: Index, selector: RangeSelector) -> list[tuple[RationalTime, RationalTime]]:
+def _resolve_range(
+    index: Index,
+    selector: RangeSelector,
+    timeline: Timeline | None,
+) -> list[tuple[RationalTime, RationalTime]]:
     start = _resolve_time_value(index, selector.start)
     end = _resolve_time_value(index, selector.end)
-    return [(start, end)]
+    if selector.clock != "tl":
+        return [(start, end)]
+    if timeline is None:
+        raise EditError("PARSE", "tl range requires a timeline")
+    mapped = _timeline_span_to_source(timeline, start, end)
+    if not mapped:
+        raise EditError("UNRESOLVED_ENTITY", "selector has no overlap with the current timeline")
+    return mapped
+
+
+def _timeline_span_to_source(
+    timeline: Timeline,
+    start: RationalTime,
+    end: RationalTime,
+) -> list[tuple[RationalTime, RationalTime]]:
+    mapped: list[tuple[RationalTime, RationalTime]] = []
+    for track in timeline.tracks:
+        for clip in track.clips:
+            clip_end = clip.start.seconds + clip.duration.seconds
+            lo = start.seconds if start.seconds > clip.start.seconds else clip.start.seconds
+            hi = end.seconds if end.seconds < clip_end else clip_end
+            if hi <= lo:
+                continue
+            src_a = clip.source_in.seconds + (lo - clip.start.seconds) * clip.rate
+            src_b = clip.source_in.seconds + (hi - clip.start.seconds) * clip.rate
+            mapped.append(
+                (RationalTime.from_seconds(src_a), RationalTime.from_seconds(src_b))
+            )
+    return mapped
 
 
 def _resolve_query(index: Index, selector: QuerySelector) -> list[tuple[RationalTime, RationalTime]]:

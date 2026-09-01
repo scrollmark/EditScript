@@ -208,3 +208,45 @@ def test_caption_journals_ignored_selector_and_words() -> None:
     assert out.tracks[0].clips[0].id == "a"
     assert journal[0]["op"] == "caption"
     assert journal[0]["ignored"] == ["selector", "words"]
+
+
+def test_cut_two_islands_packs_both() -> None:
+    clip = Clip(
+        "clip-0",
+        "V1",
+        _sec(0),
+        _sec(10),
+        _sec(0),
+        _sec(10),
+        media_id="interview",
+    )
+    tl = Timeline(Fraction(30, 1), [Track("V1", "video", [clip])])
+    idx = Index(words=[], markers={}, clips={"interview": "clip-0"}, characters={})
+    script = parse_oe("/cut [1s..2s] [8s..10s]\n")
+    out, journal = lower(script, tl, idx)
+    assert out.sequence_duration().seconds == Fraction(3, 1)
+    sources = [
+        (item.source_in.seconds, item.source_out.seconds) for item in out.tracks[0].clips
+    ]
+    assert sources == [(Fraction(1, 1), Fraction(2, 1)), (Fraction(8, 1), Fraction(10, 1))]
+    assert any(step["op"] == "delete" for step in journal)
+
+
+def test_cut_tl_range_in_file_uses_timeline_clock() -> None:
+    clip = Clip(
+        "clip-0",
+        "V1",
+        _sec(0),
+        _sec(4),
+        _sec(8),
+        _sec(12),
+        media_id="interview",
+    )
+    tl = Timeline(Fraction(30, 1), [Track("V1", "video", [clip])])
+    idx = Index(words=[], markers={}, clips={"interview": "clip-0"}, characters={})
+    script = parse_oe("/cut [tl: 0s..2s]\n")
+    out, _journal = lower(script, tl, idx)
+    assert out.sequence_duration().seconds == Fraction(2, 1)
+    kept = out.tracks[0].clips[0]
+    assert kept.source_in.seconds == Fraction(8, 1)
+    assert kept.source_out.seconds == Fraction(10, 1)
