@@ -10,9 +10,14 @@ from pathlib import Path
 
 from editscript.errors import EditError
 from editscript.index import Index, Word
+from editscript.media import AssetRecord, asset_search_paths, hash_file
 from editscript.project import empty_project, load_project, save_project
 from editscript.time import RationalTime
 from editscript.timeline import Clip, Timeline, Track
+
+_TEMPLATE_DIR = Path(__file__).resolve().parent
+GITIGNORE_TEMPLATE = (_TEMPLATE_DIR / "project.gitignore").read_text(encoding="utf-8")
+GITATTRIBUTES_TEMPLATE = (_TEMPLATE_DIR / "project.gitattributes").read_text(encoding="utf-8")
 
 
 def words_from_whisper_json(path: Path) -> list[Word]:
@@ -39,6 +44,7 @@ def ingest(project_dir: Path, media: Path, transcript: Path | None) -> None:
         raise EditError("NOT_READY", f"media not found: {media}")
     duration, fps, size = _probe_media(media_path)
     _require_size(size)
+    media_id = hash_file(media_path)
     words = _load_words(media_path, transcript, project_dir)
     if project_dir.is_dir():
         project = load_project(project_dir)
@@ -54,9 +60,16 @@ def ingest(project_dir: Path, media: Path, transcript: Path | None) -> None:
         source_in=zero,
         source_out=duration,
         rate=Fraction(1, 1),
-        media_id=str(media_path.resolve()),
+        media_id=media_id,
     )
     project.timeline = Timeline(fps=fps, tracks=[Track(id="V1", kind="video", clips=[clip])])
+    project.baseline = project.timeline
+    project.assets = {
+        media_id: AssetRecord(
+            filename=media_path.name,
+            paths=asset_search_paths(project_dir, media_path),
+        )
+    }
     project.index = Index(
         words=words,
         markers=dict(project.index.markers),
@@ -64,6 +77,14 @@ def ingest(project_dir: Path, media: Path, transcript: Path | None) -> None:
         characters=dict(project.index.characters),
     )
     save_project(project)
+    _write_template_if_missing(project_dir / ".gitignore", GITIGNORE_TEMPLATE)
+    _write_template_if_missing(project_dir / ".gitattributes", GITATTRIBUTES_TEMPLATE)
+
+
+def _write_template_if_missing(path: Path, text: str) -> None:
+    if path.exists():
+        return
+    path.write_text(text, encoding="utf-8")
 
 
 def _load_words(media: Path, transcript: Path | None, project_dir: Path) -> list[Word]:

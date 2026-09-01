@@ -10,6 +10,7 @@ from editscript.cli import main
 from editscript.errors import EditError
 from editscript.ingest import ingest, words_from_whisper_json
 from editscript.index import Index, Word
+from editscript.media import SHA256_PREFIX, hash_file
 from editscript.peek import peek, peek_times
 from editscript.project import Project, load_project, save_project
 from editscript.time import RationalTime
@@ -185,6 +186,44 @@ def test_ingest_json_fills_index_words(tmp_path: Path, monkeypatch: pytest.Monke
     assert loaded.timeline.tracks[0].clips[0].duration.seconds == Fraction(10, 1)
     raw = json.loads((project_dir / "index.json").read_text(encoding="utf-8"))
     assert not _contains_float(raw)
+
+
+def test_ingest_writes_baseline_assets_and_hash(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    media = tmp_path / "talk.mp4"
+    media.write_bytes(b"not a real movie")
+    project_dir = tmp_path / "proj"
+    _patch_probe(monkeypatch, whisper=None)
+    ingest(project_dir, media, Path("tests/fixtures/words.json"))
+    loaded = load_project(project_dir)
+    media_id = loaded.timeline.tracks[0].clips[0].media_id
+    assert media_id == hash_file(media)
+    assert media_id.startswith(SHA256_PREFIX)
+    assert loaded.baseline is not None
+    assert loaded.baseline.tracks[0].clips[0].id == "clip-0"
+    assert loaded.assets[media_id].filename == "talk.mp4"
+    assert loaded.assets[media_id].paths[0] == "talk.mp4"
+    baseline_raw = json.loads((project_dir / "baseline.json").read_text(encoding="utf-8"))
+    timeline_raw = json.loads((project_dir / "timeline.json").read_text(encoding="utf-8"))
+    assert baseline_raw == timeline_raw
+
+
+def test_ingest_writes_gitignore_and_gitattributes_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    media = tmp_path / "talk.mp4"
+    media.write_bytes(b"not a real movie")
+    project_dir = tmp_path / "proj"
+    _patch_probe(monkeypatch, whisper=None)
+    ingest(project_dir, media, Path("tests/fixtures/words.json"))
+    from editscript.ingest import GITATTRIBUTES_TEMPLATE, GITIGNORE_TEMPLATE
+
+    gitignore = (project_dir / ".gitignore").read_text(encoding="utf-8")
+    gitattributes = (project_dir / ".gitattributes").read_text(encoding="utf-8")
+    assert gitignore == GITIGNORE_TEMPLATE
+    assert gitattributes == GITATTRIBUTES_TEMPLATE
+    (project_dir / ".gitignore").write_text("custom\n", encoding="utf-8")
+    ingest(project_dir, media, Path("tests/fixtures/words.json"))
+    assert (project_dir / ".gitignore").read_text(encoding="utf-8") == "custom\n"
 
 
 def _sample_project(path: Path, media: Path) -> Project:
