@@ -11,8 +11,9 @@ from editscript.ast import RangeSelector, UnionSelector
 from editscript.cli import main
 from editscript.errors import EditError
 from editscript.index import Index, Word
+from editscript.media import AssetRecord
 from editscript.peek import apply_peek_cli_clock
-from editscript.project import Project, load_project, save_project
+from editscript.project import Project, load_project, resolve_baseline, save_project
 from editscript.time import RationalTime
 from editscript.timeline import Clip, Timeline, Track
 
@@ -112,6 +113,54 @@ def test_apply_writes_timeline_and_journal(tmp_path: Path, capsys: object) -> No
     assert loaded.timeline.sequence_duration().seconds == Fraction(2, 1)
     assert loaded.journal
     assert (project_dir / "script.oe").read_text(encoding="utf-8")
+
+
+def test_apply_replays_from_baseline_not_lockfile(tmp_path: Path, capsys: object) -> None:
+    project_dir = tmp_path / "proj"
+    save_project(_sample_project(project_dir))
+    first = tmp_path / "a.oe"
+    first.write_text("/cut [0s..1s]\n", encoding="utf-8")
+    second = tmp_path / "b.oe"
+    second.write_text("/cut [2s..4s]\n", encoding="utf-8")
+    assert main(["apply", str(first), "--project", str(project_dir)]) == 0
+    capsys.readouterr()
+    assert main(["apply", str(second), "--project", str(project_dir)]) == 0
+    capsys.readouterr()
+    loaded = load_project(project_dir)
+    clips = loaded.timeline.tracks[0].clips
+    assert len(clips) == 1
+    assert clips[0].source_in.seconds == Fraction(2, 1)
+    assert clips[0].source_out.seconds == Fraction(4, 1)
+    journal_text = (project_dir / "journal.jsonl").read_text(encoding="utf-8").strip().splitlines()
+    assert len(journal_text) == 1
+    assert (project_dir / "script.oe").read_text(encoding="utf-8").strip() == "/cut [2s..4s]"
+
+
+def test_apply_same_file_twice_is_idempotent(tmp_path: Path, capsys: object) -> None:
+    project_dir = tmp_path / "proj"
+    save_project(_sample_project(project_dir))
+    src = tmp_path / "edit.oe"
+    src.write_text("/cut [1s..3s]\n", encoding="utf-8")
+    assert main(["apply", str(src), "--project", str(project_dir)]) == 0
+    capsys.readouterr()
+    first = (project_dir / "timeline.json").read_text(encoding="utf-8")
+    assert main(["apply", str(src), "--project", str(project_dir)]) == 0
+    capsys.readouterr()
+    assert (project_dir / "timeline.json").read_text(encoding="utf-8") == first
+    loaded = load_project(project_dir)
+    assert loaded.timeline.sequence_duration().seconds == Fraction(2, 1)
+
+
+def test_apply_dry_run_does_not_write_baseline(tmp_path: Path, capsys: object) -> None:
+    project_dir = tmp_path / "proj"
+    save_project(_sample_project(project_dir))
+    src = tmp_path / "edit.oe"
+    src.write_text("/cut [1s..3s]\n", encoding="utf-8")
+    before_timeline = (project_dir / "timeline.json").read_text(encoding="utf-8")
+    assert main(["apply", str(src), "--project", str(project_dir), "--dry-run"]) == 0
+    capsys.readouterr()
+    assert not (project_dir / "baseline.json").exists()
+    assert (project_dir / "timeline.json").read_text(encoding="utf-8") == before_timeline
 
 
 def test_render_not_ready(
@@ -255,6 +304,33 @@ def test_peek_bare_range_uses_timeline_clock(
         assert source <= Fraction(3, 1)
 
 
+def test_peek_out_writes_elsewhere(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: object
+) -> None:
+    project_dir = tmp_path / "proj"
+    media = tmp_path / "talk.mp4"
+    media.write_bytes(b"not a real movie")
+    save_project(_project_with_media(project_dir, media))
+    dest = tmp_path / "other"
+
+    def fake_which(name: str) -> str | None:
+        return "/usr/bin/ffmpeg" if name == "ffmpeg" else None
+
+    def fake_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        jpeg = Path(cmd[-1])
+        jpeg.parent.mkdir(parents=True, exist_ok=True)
+        jpeg.write_bytes(b"jpeg")
+        return subprocess.CompletedProcess(cmd, 0, stdout=b"", stderr=b"")
+
+    monkeypatch.setattr(shutil, "which", fake_which)
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    code = main(["peek", "[0s..2s]", "--project", str(project_dir), "--out", str(dest)])
+    assert code == 0
+    capsys.readouterr()
+    assert (dest / "peek-01.jpg").is_file()
+    assert not (project_dir / "reviews" / "peek-01.jpg").exists()
+
+
 def test_peek_src_range_after_cut_can_miss(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: object
 ) -> None:
@@ -281,3 +357,69 @@ def _contains_float(value: object) -> bool:
     if isinstance(value, list):
         return any(_contains_float(item) for item in value)
     return False
+
+
+def test_write_json_sorts_object_keys(tmp_path: Path) -> None:
+    project_dir = tmp_path / "proj"
+    save_project(_sample_project(project_dir))
+    raw = json.loads((project_dir / "timeline.json").read_text(encoding="utf-8"))
+    clip = raw["tracks"][0]["clips"][0]
+    assert list(clip.keys()) == sorted(clip.keys())
+    assert list(clip.keys())[0] == "duration"
+
+
+def test_save_roundtrip_baseline_and_assets(tmp_path: Path) -> None:
+    project_dir = tmp_path / "proj"
+    project = _sample_project(project_dir)
+    media_id = "sha256:" + ("ab" * 32)
+    project.baseline = project.timeline
+    project.assets = {
+        media_id: AssetRecord(filename="talk.mp4", paths=["talk.mp4", "/abs/talk.mp4"])
+    }
+    save_project(project)
+    loaded = load_project(project_dir)
+    assert loaded.baseline is not None
+    assert loaded.baseline.tracks[0].clips[0].id == "a"
+    assert loaded.assets[media_id].filename == "talk.mp4"
+    assert loaded.assets[media_id].paths[0] == "talk.mp4"
+
+
+def test_save_without_baseline_does_not_delete_file(tmp_path: Path) -> None:
+    project_dir = tmp_path / "proj"
+    project = _sample_project(project_dir)
+    project.baseline = project.timeline
+    save_project(project)
+    stripped = _sample_project(project_dir)
+    save_project(stripped)
+    assert (project_dir / "baseline.json").is_file()
+
+
+def test_resolve_baseline_persists_when_journal_empty(tmp_path: Path) -> None:
+    project_dir = tmp_path / "proj"
+    project = _sample_project(project_dir)
+    save_project(project)
+    loaded = load_project(project_dir)
+    assert loaded.baseline is None
+    timeline = resolve_baseline(loaded, persist=True)
+    assert timeline.tracks[0].clips[0].id == "a"
+    assert (project_dir / "baseline.json").is_file()
+
+
+def test_resolve_baseline_dry_does_not_write(tmp_path: Path) -> None:
+    project_dir = tmp_path / "proj"
+    save_project(_sample_project(project_dir))
+    loaded = load_project(project_dir)
+    resolve_baseline(loaded, persist=False)
+    assert not (project_dir / "baseline.json").exists()
+
+
+def test_resolve_baseline_missing_with_journal_is_not_ready(tmp_path: Path) -> None:
+    project_dir = tmp_path / "proj"
+    project = _sample_project(project_dir)
+    project.journal = [[{"op": "delete"}]]
+    save_project(project)
+    loaded = load_project(project_dir)
+    with pytest.raises(EditError) as exc_info:
+        resolve_baseline(loaded, persist=True)
+    assert exc_info.value.code == "NOT_READY"
+    assert "re-ingest" in exc_info.value.message

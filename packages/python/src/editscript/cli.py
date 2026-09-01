@@ -1,4 +1,4 @@
-"""EditScript CLI: parse, apply, ingest, peek, and render."""
+"""EditScript CLI: parse, ingest, peek, diff, apply, and render."""
 
 from __future__ import annotations
 
@@ -8,15 +8,16 @@ import sys
 from fractions import Fraction
 from pathlib import Path
 
-from editscript.ast import Selector, script_to_json
+from editscript.ast import Script, Selector, script_to_json
 from editscript.captions import cues_from_index, write_srt
+from editscript.diff import diff_scripts
 from editscript.errors import EditError
 from editscript.format import format_oe
 from editscript.ingest import ingest
 from editscript.lower import lower
 from editscript.parse import parse_oe
 from editscript.peek import apply_peek_cli_clock, peek
-from editscript.project import journal_to_jsonable, load_project, save_project
+from editscript.project import journal_to_jsonable, load_project, resolve_baseline, save_project
 from editscript.render import render
 
 
@@ -45,6 +46,7 @@ def _build_parser() -> argparse.ArgumentParser:
     peek_cmd = sub.add_parser("peek")
     peek_cmd.add_argument("selector")
     peek_cmd.add_argument("--project", type=Path, required=True)
+    peek_cmd.add_argument("--out", type=Path, default=None)
 
     ingest_cmd = sub.add_parser("ingest")
     ingest_cmd.add_argument("media", type=Path)
@@ -54,6 +56,11 @@ def _build_parser() -> argparse.ArgumentParser:
     render_cmd = sub.add_parser("render")
     render_cmd.add_argument("--project", type=Path, required=True)
     render_cmd.add_argument("-o", type=Path, required=True, dest="output")
+
+    diff_cmd = sub.add_parser("diff")
+    diff_cmd.add_argument("ours", type=Path)
+    diff_cmd.add_argument("theirs", nargs="?", type=Path, default=None)
+    diff_cmd.add_argument("--project", type=Path, required=True)
     return parser
 
 
@@ -66,9 +73,11 @@ def _dispatch(args: argparse.Namespace) -> int:
     if command == "ingest":
         return _cmd_ingest(args.project, args.media, args.transcript)
     if command == "peek":
-        return _cmd_peek(args.selector, args.project)
+        return _cmd_peek(args.selector, args.project, args.out)
     if command == "render":
         return _cmd_render(args.project, args.output)
+    if command == "diff":
+        return _cmd_diff(args.ours, args.theirs, args.project)
     raise EditError("PARSE", f"unknown command: {command}")
 
 
@@ -83,10 +92,11 @@ def _cmd_ingest(project_dir: Path, media: Path, transcript: Path | None) -> int:
     return 0
 
 
-def _cmd_peek(selector_text: str, project_dir: Path) -> int:
+def _cmd_peek(selector_text: str, project_dir: Path, out: Path | None) -> int:
     project = load_project(project_dir)
     selector = _selector_from_cli(selector_text, project.timeline.fps)
-    peek(project, selector, project_dir / "reviews")
+    dest = out if out is not None else project_dir / "reviews"
+    peek(project, selector, dest)
     return 0
 
 
@@ -104,10 +114,24 @@ def _cmd_render(project_dir: Path, out: Path) -> int:
     return 0
 
 
+def _cmd_diff(ours_path: Path, theirs_path: Path | None, project_dir: Path) -> int:
+    project = load_project(project_dir)
+    ours = parse_oe(_read_text(ours_path), fps=project.timeline.fps)
+    theirs: Script | None
+    if theirs_path is None:
+        theirs = None
+    else:
+        theirs = parse_oe(_read_text(theirs_path), fps=project.timeline.fps)
+    payload = diff_scripts(project, ours, theirs)
+    print(json.dumps(payload, indent=2))
+    return 0
+
+
 def _cmd_apply(path: Path, project_dir: Path, dry_run: bool) -> int:
     project = load_project(project_dir)
-    script = parse_oe(_read_text(path), fps=project.timeline.fps)
-    timeline, journal = lower(script, project.timeline, project.index)
+    baseline = resolve_baseline(project, persist=not dry_run)
+    script = parse_oe(_read_text(path), fps=baseline.fps)
+    timeline, journal = lower(script, baseline, project.index)
     printable = journal_to_jsonable(journal)
     print(json.dumps(printable, indent=2))
     if dry_run:
@@ -115,7 +139,7 @@ def _cmd_apply(path: Path, project_dir: Path, dry_run: bool) -> int:
     if any(step.get("op") == "caption" for step in journal):
         write_srt(cues_from_index(project.index, timeline), project_dir / "captions.srt")
     project.timeline = timeline
-    project.journal.append(printable)
+    project.journal = [printable]
     project.script = format_oe(script)
     save_project(project)
     return 0

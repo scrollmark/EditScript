@@ -2,6 +2,8 @@
 
 `oe parse` of this file exits 0.
 
+The gallery file is a complete program; re-applying it is safe. Agents who try two keep-sets use `oe diff` and `skills/branch/SKILL.md`.
+
 After ingest + characters, `oe apply` succeeds (`remove`, `caption` only).
 
 Agents add `/cut [srcA] [srcB]` from `index.json` after the user confirms keep islands. Do not invent `@intro` / `@hook` / `@dialogue`.

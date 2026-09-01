@@ -26,12 +26,16 @@ Under `DIR`:
 | File | Contents |
 |---|---|
 | `timeline.json` | One video clip (`clip-0` on `V1`) spanning the probed duration |
+| `baseline.json` | Copy of that uncut timeline. Apply/diff lower from here |
+| `assets.json` | `sha256:` media id → filename and search paths |
 | `index.json` | Words with clocks and `speaker_cluster`; clip map; markers if any |
 | `characters.json` | Name → cluster map (empty until the character gate) |
 | `journal.jsonl` | Empty until apply |
 | `script.oe` | Empty until apply |
+| `.gitignore` | Written if missing (media, reviews, journal, captions) |
+| `.gitattributes` | Written if missing (`timeline.json merge=binary`) |
 
-`media_id` on the clip is the resolved media path. Times are rationals, not floats.
+`media_id` is `sha256:` plus the hex digest of the take. Paths live in `assets.json`. Ingest does not copy the file. Times are rationals, not floats.
 
 ## After ingest
 

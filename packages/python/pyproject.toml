@@ -18,5 +18,9 @@ oe = "editscript.cli:main"
 [tool.hatch.build.targets.wheel]
 packages = ["src/editscript"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"src/editscript/project.gitignore" = "editscript/project.gitignore"
+"src/editscript/project.gitattributes" = "editscript/project.gitattributes"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

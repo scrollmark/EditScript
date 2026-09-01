@@ -1,0 +1,11 @@
+*.mp4
+*.mov
+*.mkv
+*.webm
+*.wav
+*.aac
+*.m4a
+reviews/
+.whisper/
+captions.srt
+journal.jsonl

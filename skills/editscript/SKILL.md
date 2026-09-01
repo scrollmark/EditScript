@@ -1,6 +1,6 @@
 ---
 name: editscript
-description: Router for EditScript video edits via the oe CLI. Use when the user wants to ingest footage, name speakers, compile .oe, peek, apply, or render. Never call ffmpeg; never invent @ ids.
+description: Router for EditScript video edits via the oe CLI. Use when the user wants to ingest footage, name speakers, compile .oe, peek, apply, or render, compare alternative .oe programs, or reconcile two git heads. Never call ffmpeg; never invent @ ids.
 ---
 
 # EditScript router
@@ -16,8 +16,9 @@ Run these steps in order. Do not skip a gate.
 1. **Ingest** — `skills/ingest/SKILL.md`
 2. **Characters** — `skills/characters/SKILL.md`
 3. **Compile `.oe`** — `skills/plan/SKILL.md`
+   If the user wants alternatives or two `.oe` / git heads exist, go to `skills/branch/SKILL.md` before applying the first idea.
 4. **Show plan** — same skill; print numbered ops; confirm before the first destructive apply
-5. **Peek** — `skills/peek/SKILL.md` (look at the stills)
+5. **Peek** — `skills/peek/SKILL.md` (look at the stills; optional `--out`)
 6. **Apply** — `skills/apply/SKILL.md`
 7. **Peek** — peek again after apply
 8. **Render** — `skills/review/SKILL.md`
@@ -31,12 +32,13 @@ Run these steps in order. Do not skip a gate.
 - **v0 apply lowers** `remove`, `/cut` (one or more juxtaposed keep ranges), `caption`, `peek`, and `render`. Other parsed verbs return `UNSUPPORTED_OP` on apply.
 - **Peek before destructive ops.** Look at the JPEGs under `reviews/`. Peek again after apply.
 - **Show `.oe` before apply.** The user must be able to read the file you will apply.
+- **Never merge `timeline.json` by hand.** Never treat the lockfile as source.
 
 ## Packages
 
 | Name | Role |
 |---|---|
-| `oe` | CLI (`parse` `ingest` `peek` `apply` `render`) |
+| `oe` | CLI (`parse` `ingest` `peek` `apply` `render` `diff`; peek: optional `--out`) |
 | `editscript` | Python package behind `oe` |
 | `@editscript/core` | TypeScript parse/format of the same AST (no media) |
 
