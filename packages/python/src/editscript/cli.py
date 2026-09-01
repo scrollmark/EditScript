@@ -15,7 +15,7 @@ from editscript.format import format_oe
 from editscript.ingest import ingest
 from editscript.lower import lower
 from editscript.parse import parse_oe
-from editscript.peek import peek
+from editscript.peek import apply_peek_cli_clock, peek
 from editscript.project import journal_to_jsonable, load_project, save_project
 from editscript.render import render
 
@@ -94,7 +94,7 @@ def _selector_from_cli(text: str, fps: Fraction) -> Selector:
     script = parse_oe(f"/peek {text}", fps=fps)
     if not script.ops or script.ops[0].selector is None:
         raise EditError("PARSE", "peek requires a selector")
-    return script.ops[0].selector
+    return apply_peek_cli_clock(script.ops[0].selector)
 
 
 def _cmd_render(project_dir: Path, out: Path) -> int:

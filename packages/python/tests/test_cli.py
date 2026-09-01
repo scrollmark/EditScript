@@ -1,13 +1,17 @@
+from dataclasses import replace
 import json
 import shutil
+import subprocess
 from fractions import Fraction
 from pathlib import Path
 
 import pytest
 
+from editscript.ast import RangeSelector, UnionSelector
 from editscript.cli import main
 from editscript.errors import EditError
 from editscript.index import Index, Word
+from editscript.peek import apply_peek_cli_clock
 from editscript.project import Project, load_project, save_project
 from editscript.time import RationalTime
 from editscript.timeline import Clip, Timeline, Track
@@ -153,6 +157,102 @@ def test_apply_missing_project_is_not_ready(tmp_path: Path, capsys: object) -> N
     payload = json.loads(capsys.readouterr().err)
     assert payload["code"] == "NOT_READY"
     assert not (tmp_path / "typo-proj").exists()
+
+
+def _project_with_media(path: Path, media: Path) -> Project:
+    project = _sample_project(path)
+    clip = project.timeline.tracks[0].clips[0]
+    track = project.timeline.tracks[0]
+    timeline = Timeline(
+        project.timeline.fps,
+        [Track(track.id, track.kind, [replace(clip, media_id=str(media))])],
+    )
+    return Project(
+        path=path,
+        timeline=timeline,
+        index=project.index,
+        journal=[],
+        script="",
+    )
+
+
+def test_apply_peek_cli_clock_sets_bare_range_to_tl() -> None:
+    bare = RangeSelector(start={"s": 0}, end={"s": 6})
+    rewritten = apply_peek_cli_clock(bare)
+    assert isinstance(rewritten, RangeSelector)
+    assert rewritten.clock == "tl"
+    attached = RangeSelector(start={"s": 0}, end={"s": 1}, entity="bobby")
+    assert apply_peek_cli_clock(attached).clock is None
+    explicit = RangeSelector(start={"s": 0}, end={"s": 1}, clock="src")
+    assert apply_peek_cli_clock(explicit).clock == "src"
+    union = apply_peek_cli_clock(
+        UnionSelector(
+            items=[
+                RangeSelector(start={"s": 0}, end={"s": 1}),
+                RangeSelector(start={"s": 2}, end={"s": 3}),
+            ]
+        )
+    )
+    assert isinstance(union, UnionSelector)
+    assert isinstance(union.items[0], RangeSelector)
+    assert union.items[0].clock == "tl"
+
+
+def test_peek_bare_range_uses_timeline_clock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: object
+) -> None:
+    project_dir = tmp_path / "proj"
+    media = tmp_path / "talk.mp4"
+    media.write_bytes(b"not a real movie")
+    save_project(_project_with_media(project_dir, media))
+    src = tmp_path / "edit.oe"
+    src.write_text("/cut [1s..3s]\n", encoding="utf-8")
+    assert main(["apply", str(src), "--project", str(project_dir)]) == 0
+    capsys.readouterr()
+
+    def fake_which(name: str) -> str | None:
+        return "/usr/bin/ffmpeg" if name == "ffmpeg" else None
+
+    ss_times: list[str] = []
+
+    def fake_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        if "-ss" in cmd:
+            ss_times.append(cmd[cmd.index("-ss") + 1])
+            dest = Path(cmd[-1])
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(b"jpeg")
+        else:
+            Path(cmd[-1]).write_bytes(b"mp4")
+        return subprocess.CompletedProcess(cmd, 0, stdout=b"", stderr=b"")
+
+    monkeypatch.setattr(shutil, "which", fake_which)
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    code = main(["peek", "[0s..2s]", "--project", str(project_dir)])
+    assert code == 0
+    sources = [Fraction(item) for item in ss_times]
+    assert sources
+    for source in sources:
+        assert source >= Fraction(1, 1)
+        assert source <= Fraction(3, 1)
+
+
+def test_peek_src_range_after_cut_can_miss(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: object
+) -> None:
+    project_dir = tmp_path / "proj"
+    media = tmp_path / "talk.mp4"
+    media.write_bytes(b"not a real movie")
+    save_project(_project_with_media(project_dir, media))
+    src = tmp_path / "edit.oe"
+    src.write_text("/cut [1s..3s]\n", encoding="utf-8")
+    assert main(["apply", str(src), "--project", str(project_dir)]) == 0
+    capsys.readouterr()
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/ffmpeg" if name == "ffmpeg" else None)
+    code = main(["peek", "[src: 0s..1s]", "--project", str(project_dir)])
+    assert code == 1
+    payload = json.loads(capsys.readouterr().err)
+    assert payload["code"] == "UNRESOLVED_ENTITY"
 
 
 def _contains_float(value: object) -> bool:

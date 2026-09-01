@@ -7,7 +7,7 @@ import subprocess
 from fractions import Fraction
 from pathlib import Path
 
-from editscript.ast import Selector
+from editscript.ast import RangeSelector, Selector, UnionSelector
 from editscript.errors import EditError
 from editscript.index import resolve
 from editscript.project import Project
@@ -32,8 +32,23 @@ def peek_times(start: RationalTime, end: RationalTime, count: int) -> list[Ratio
     return [RationalTime.from_seconds(lo + step * index) for index in range(n)]
 
 
+def apply_peek_cli_clock(selector: Selector) -> Selector:
+    if isinstance(selector, RangeSelector):
+        if selector.clock is None and selector.entity is None:
+            return RangeSelector(
+                start=selector.start,
+                end=selector.end,
+                clock="tl",
+                entity=selector.entity,
+            )
+        return selector
+    if isinstance(selector, UnionSelector):
+        return UnionSelector(items=[apply_peek_cli_clock(item) for item in selector.items])
+    return selector
+
+
 def peek(project: Project, selector: Selector, out_dir: Path, count: int = 6) -> list[Path]:
-    ranges = resolve(project.index, selector)
+    ranges = resolve(project.index, selector, project.timeline)
     if not ranges:
         raise EditError("UNRESOLVED_ENTITY", "selector resolved to no ranges")
     samples = _peek_source_samples(project.timeline, ranges, count)
