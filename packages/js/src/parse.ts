@@ -1014,7 +1014,7 @@ function validateTimeJson(obj: Record<string, unknown>): void {
   throw new EditError("PARSE", "invalid time value object");
 }
 
-function selectorFromJson(data: unknown): Selector {
+export function selectorFromJson(data: unknown): Selector {
   const obj = requireDict(data, "selector");
   const selType = obj["type"];
   if (selType === "entity") {
@@ -1087,8 +1087,8 @@ function selectorFromJson(data: unknown): Selector {
   }
   if (selType === "union") {
     const itemsRaw = obj["items"];
-    if (!Array.isArray(itemsRaw)) {
-      throw new EditError("PARSE", "union selector items must be an array");
+    if (!Array.isArray(itemsRaw) || itemsRaw.length < 2) {
+      throw new EditError("PARSE", "union selector requires at least two items");
     }
     const result: UnionSelector = {
       type: "union",

@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { formatOe, parseOe } from "../src/index.js";
+import { selectorFromJson } from "../src/parse.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixturePath = resolve(
@@ -260,6 +261,15 @@ test("formatOe roundtrips juxtaposed cut ranges", () => {
 test("parseOe reads dotted numeric clip ids", () => {
   const script = parseOe("/peek @clip-0.1");
   assert.deepEqual(script.ops[0]?.selector, { type: "entity", id: "clip-0.1" });
+});
+
+test("one-item union selector throws PARSE", () => {
+  assertCode(() => {
+    selectorFromJson({
+      type: "union",
+      items: [{ type: "entity", id: "clip" }],
+    });
+  }, "PARSE");
 });
 
 test("entity-attached range is not a union", () => {
