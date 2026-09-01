@@ -76,6 +76,10 @@ def _reject_negative_source(source_in: Fraction, source_out: Fraction, op: str) 
         raise EditError("CONSTRAINT", f"{op} would make source window negative")
 
 
+def child_clip_id(parent_id: str, index: int) -> str:
+    return f"{parent_id}.{index}"
+
+
 def split(timeline: Timeline, clip_id: str, at: RationalTime) -> Timeline:
     track_index, clip_index, clip = _find_clip(timeline, clip_id)
     assert_constant_speed(clip)
@@ -87,13 +91,13 @@ def split(timeline: Timeline, clip_id: str, at: RationalTime) -> Timeline:
     left_source_out = clip.source_in.seconds + left_duration * clip.rate
     left = replace(
         clip,
-        id=f"{clip.id}__l",
+        id=child_clip_id(clip.id, 1),
         duration=_rt(left_duration),
         source_out=_rt(left_source_out),
     )
     right = replace(
         clip,
-        id=f"{clip.id}__r",
+        id=child_clip_id(clip.id, 2),
         start=at,
         duration=_rt(right_duration),
         source_in=_rt(left_source_out),
@@ -196,7 +200,7 @@ def overwrite_clip(timeline: Timeline, clip: Clip, track_id: str, at: RationalTi
             left_source_out = existing.source_in.seconds + left_duration * existing.rate
             left = replace(
                 existing,
-                id=f"{existing.id}__l",
+                id=child_clip_id(existing.id, 1),
                 duration=_rt(left_duration),
                 source_out=_rt(left_source_out),
             )
@@ -207,7 +211,7 @@ def overwrite_clip(timeline: Timeline, clip: Clip, track_id: str, at: RationalTi
             right_source_in = existing.source_out.seconds - right_duration * existing.rate
             right = replace(
                 existing,
-                id=f"{existing.id}__r",
+                id=child_clip_id(existing.id, 2),
                 start=_rt(ov_end),
                 duration=_rt(right_duration),
                 source_in=_rt(right_source_in),

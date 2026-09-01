@@ -157,3 +157,23 @@ def test_assert_constant_speed() -> None:
     with pytest.raises(EditError) as exc_info:
         assert_constant_speed(bad)
     assert exc_info.value.code == "CONSTRAINT"
+
+
+def test_split_mints_dotted_child_ids() -> None:
+    tl = _tl(_clip("clip-0", 0, 10, 0))
+    out = split(tl, "clip-0", RationalTime.from_seconds(Fraction(4, 1)))
+    clips = out.tracks[0].clips
+    assert [clip.id for clip in clips] == ["clip-0.1", "clip-0.2"]
+    nested = split(out, "clip-0.1", RationalTime.from_seconds(Fraction(2, 1)))
+    assert [clip.id for clip in nested.tracks[0].clips] == ["clip-0.1.1", "clip-0.1.2", "clip-0.2"]
+
+
+def test_overwrite_leftovers_use_dotted_ids() -> None:
+    tl = _tl(_clip("clip-0", 0, 10, 0))
+    extra = _clip("c", 0, 2)
+    out = overwrite_clip(tl, extra, "V1", RationalTime.from_seconds(Fraction(4, 1)))
+    ids = [clip.id for clip in out.tracks[0].clips]
+    assert "clip-0.1" in ids
+    assert "clip-0.2" in ids
+    assert "c" in ids
+    assert not any("__l" in clip_id or "__r" in clip_id for clip_id in ids)
