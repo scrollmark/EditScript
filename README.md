@@ -40,7 +40,7 @@ oe render --project DIR -o OUT.mp4
 
 ## Agent host
 
-`AGENTS.md` is the entry. Skills under `skills/` encode the loop: ingest → characters → compile `.oe` → show plan → peek → apply → peek → render.
+`AGENTS.md` is the entry. Skills under `skills/` encode the loop: ingest → characters → compile `.oe` → show plan → peek → apply → peek → render. Alternatives go through `skills/branch/SKILL.md`. A full walkthrough is [docs/usage.md](docs/usage.md).
 
 ## Example
 
