@@ -304,6 +304,33 @@ def test_peek_bare_range_uses_timeline_clock(
         assert source <= Fraction(3, 1)
 
 
+def test_peek_out_writes_elsewhere(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: object
+) -> None:
+    project_dir = tmp_path / "proj"
+    media = tmp_path / "talk.mp4"
+    media.write_bytes(b"not a real movie")
+    save_project(_project_with_media(project_dir, media))
+    dest = tmp_path / "other"
+
+    def fake_which(name: str) -> str | None:
+        return "/usr/bin/ffmpeg" if name == "ffmpeg" else None
+
+    def fake_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        jpeg = Path(cmd[-1])
+        jpeg.parent.mkdir(parents=True, exist_ok=True)
+        jpeg.write_bytes(b"jpeg")
+        return subprocess.CompletedProcess(cmd, 0, stdout=b"", stderr=b"")
+
+    monkeypatch.setattr(shutil, "which", fake_which)
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    code = main(["peek", "[0s..2s]", "--project", str(project_dir), "--out", str(dest)])
+    assert code == 0
+    capsys.readouterr()
+    assert (dest / "peek-01.jpg").is_file()
+    assert not (project_dir / "reviews" / "peek-01.jpg").exists()
+
+
 def test_peek_src_range_after_cut_can_miss(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: object
 ) -> None:

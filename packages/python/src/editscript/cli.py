@@ -45,6 +45,7 @@ def _build_parser() -> argparse.ArgumentParser:
     peek_cmd = sub.add_parser("peek")
     peek_cmd.add_argument("selector")
     peek_cmd.add_argument("--project", type=Path, required=True)
+    peek_cmd.add_argument("--out", type=Path, default=None)
 
     ingest_cmd = sub.add_parser("ingest")
     ingest_cmd.add_argument("media", type=Path)
@@ -66,7 +67,7 @@ def _dispatch(args: argparse.Namespace) -> int:
     if command == "ingest":
         return _cmd_ingest(args.project, args.media, args.transcript)
     if command == "peek":
-        return _cmd_peek(args.selector, args.project)
+        return _cmd_peek(args.selector, args.project, args.out)
     if command == "render":
         return _cmd_render(args.project, args.output)
     raise EditError("PARSE", f"unknown command: {command}")
@@ -83,10 +84,11 @@ def _cmd_ingest(project_dir: Path, media: Path, transcript: Path | None) -> int:
     return 0
 
 
-def _cmd_peek(selector_text: str, project_dir: Path) -> int:
+def _cmd_peek(selector_text: str, project_dir: Path, out: Path | None) -> int:
     project = load_project(project_dir)
     selector = _selector_from_cli(selector_text, project.timeline.fps)
-    peek(project, selector, project_dir / "reviews")
+    dest = out if out is not None else project_dir / "reviews"
+    peek(project, selector, dest)
     return 0
 
 

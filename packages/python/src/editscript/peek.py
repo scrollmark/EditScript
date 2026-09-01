@@ -10,6 +10,7 @@ from pathlib import Path
 from editscript.ast import RangeSelector, Selector, UnionSelector
 from editscript.errors import EditError
 from editscript.index import resolve
+from editscript.media import resolve_media
 from editscript.project import Project
 from editscript.time import RationalTime
 from editscript.timeline import Clip, Timeline
@@ -132,15 +133,7 @@ def _overlap(lo: Fraction, hi: Fraction, start: Fraction, end: Fraction) -> tupl
 
 
 def _clip_media(project: Project, clip: Clip) -> Path:
-    if not clip.media_id:
-        raise EditError("NOT_READY", "no media on project — run oe ingest first")
-    path = Path(clip.media_id)
-    if path.is_file():
-        return path
-    nested = project.path / clip.media_id
-    if nested.is_file():
-        return nested
-    raise EditError("NOT_READY", "no media on project — run oe ingest first")
+    return resolve_media(clip.media_id, project.assets, project.path)
 
 
 def _extract_still(media: Path, time: RationalTime, dest: Path) -> None:

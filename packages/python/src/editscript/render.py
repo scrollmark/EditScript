@@ -9,7 +9,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from editscript.errors import EditError
-from editscript.project import load_project
+from editscript.media import resolve_media
+from editscript.project import Project, load_project
 from editscript.time import RationalTime
 from editscript.timeline import Clip, Timeline
 
@@ -30,7 +31,7 @@ def render(project_dir: Path, out: Path) -> dict[str, object] | None:
     srt = project_dir / "captions.srt"
     with TemporaryDirectory() as tmp:
         list_path = Path(tmp) / "concat.txt"
-        list_path.write_text(_concat_script(project_dir, clips), encoding="utf-8")
+        list_path.write_text(_concat_script(project, clips), encoding="utf-8")
         base = _ffmpeg_base(list_path)
         encode = [
             "-map",
@@ -95,26 +96,14 @@ def _ordered_clips(timeline: Timeline) -> list[Clip]:
     return clips
 
 
-def _concat_script(project_dir: Path, clips: list[Clip]) -> str:
+def _concat_script(project: Project, clips: list[Clip]) -> str:
     lines = ["ffconcat version 1.0"]
     for clip in clips:
-        media = _media_path(project_dir, clip)
+        media = resolve_media(clip.media_id, project.assets, project.path)
         lines.append(f"file {_concat_quote(media)}")
         lines.append(f"inpoint {_ffmpeg_seconds(clip.source_in)}")
         lines.append(f"outpoint {_ffmpeg_seconds(clip.source_out)}")
     return "\n".join(lines) + "\n"
-
-
-def _media_path(project_dir: Path, clip: Clip) -> Path:
-    if not clip.media_id:
-        raise EditError("NOT_READY", "no media on project — run oe ingest first")
-    path = Path(clip.media_id)
-    if path.is_file():
-        return path
-    nested = project_dir / clip.media_id
-    if nested.is_file():
-        return nested
-    raise EditError("NOT_READY", f"media not found: {clip.media_id}")
 
 
 def _concat_quote(path: Path) -> str:

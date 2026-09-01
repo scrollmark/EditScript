@@ -1,3 +1,4 @@
+from dataclasses import replace
 import json
 import shutil
 import subprocess
@@ -10,7 +11,7 @@ from editscript.cli import main
 from editscript.errors import EditError
 from editscript.ingest import ingest, words_from_whisper_json
 from editscript.index import Index, Word
-from editscript.media import SHA256_PREFIX, hash_file
+from editscript.media import SHA256_PREFIX, AssetRecord, hash_file
 from editscript.peek import peek, peek_times
 from editscript.project import Project, load_project, save_project
 from editscript.time import RationalTime
@@ -254,6 +255,42 @@ def _sample_project(path: Path, media: Path) -> Project:
         journal=[],
         script="",
     )
+
+
+def test_peek_resolves_sha256_when_abs_path_gone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project_dir = tmp_path / "proj"
+    project_dir.mkdir()
+    placed = project_dir / "talk.mp4"
+    placed.write_bytes(b"not a real movie")
+    media_id = "sha256:" + ("ee" * 32)
+    project = _sample_project(project_dir, placed)
+    clip = project.timeline.tracks[0].clips[0]
+    track = project.timeline.tracks[0]
+    project.timeline = Timeline(
+        project.timeline.fps,
+        [Track(track.id, track.kind, [replace(clip, media_id=media_id)])],
+    )
+    project.assets = {
+        media_id: AssetRecord(filename="talk.mp4", paths=["talk.mp4", "/no/such/talk.mp4"])
+    }
+    save_project(project)
+    loaded = load_project(project_dir)
+
+    def fake_which(name: str) -> str | None:
+        return "/usr/bin/ffmpeg" if name == "ffmpeg" else None
+
+    def fake_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        dest = Path(cmd[-1])
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(b"jpeg")
+        return subprocess.CompletedProcess(cmd, 0, stdout=b"", stderr=b"")
+
+    monkeypatch.setattr(shutil, "which", fake_which)
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    paths = peek(loaded, EntitySelector(id="intro"), project_dir / "reviews", count=1)
+    assert paths[0].is_file()
 
 
 def test_peek_extracts_stills_when_media_exists(
