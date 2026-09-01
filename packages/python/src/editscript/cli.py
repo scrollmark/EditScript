@@ -1,4 +1,4 @@
-"""EditScript CLI: parse, apply, ingest, peek, and render."""
+"""EditScript CLI: parse, ingest, peek, diff, apply, and render."""
 
 from __future__ import annotations
 

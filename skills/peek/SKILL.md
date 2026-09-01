@@ -10,7 +10,7 @@ Extract stills for a selector. You must look at those images before a destructiv
 ## Command
 
 ```
-oe peek SELECTOR --project DIR
+oe peek SELECTOR --project DIR [--out DIR]
 ```
 
 `SELECTOR` is EditScript selector text. The CLI wraps it as `/peek SELECTOR` and parses it.
@@ -30,6 +30,8 @@ oe peek "[tl: 0s..6s]" --project DIR
 On **`oe peek` only**, a bare range is timeline time (the output). Source is `[src: …]`. Inside a `.oe` file, a bare range is still source. After apply, peek the output with a bare range; before apply, peek keep-ranges as source.
 
 Stills write to `DIR/reviews/peek-01.jpg` … `peek-06.jpg` (count clamped 1–6). The next peek overwrites the same names.
+
+Default `--out` is `DIR/reviews`. Pass `--out DIR/reviews/a` when comparing programs so stills do not clobber. Stills already on disk stay when the lockfile changes; they are snapshots of whichever program was applied at peek time.
 
 ## You must look
 

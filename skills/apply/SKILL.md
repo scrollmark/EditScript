@@ -15,7 +15,9 @@ oe apply FILE.oe --project DIR
 ```
 
 - `--dry-run` lowers, prints journal JSON, writes nothing.
-- Without `--dry-run`, writes `timeline.json`, appends `journal.jsonl`, copies the script to `DIR/script.oe`. `/caption` also writes `DIR/captions.srt`.
+- Without `--dry-run`, writes `timeline.json`, rewrites `journal.jsonl`, copies the script to `DIR/script.oe`. `/caption` also writes `DIR/captions.srt`.
+
+Apply lowers the file against `baseline.json` (the ingest take), not the current lockfile. Re-applying the same file is safe. Applying a rewritten file replaces `timeline.json`; it does not stack on the previous cut. `journal.jsonl` is rewritten to this run (one line). The formatted file is copied to `DIR/script.oe` even if you applied `a.oe`.
 
 Stdout is a JSON array of journal steps (user-level recorded ops and algebra primitives such as `split` / `delete`). Errors are JSON on stderr, exit `1`.
 
@@ -44,4 +46,5 @@ Peek again, then render if the user wants an MP4 (`skills/review/SKILL.md`). `CA
 
 - Do not call ffmpeg.
 - Do not edit `timeline.json` by hand to “fix” an apply.
+- Do not three-way merge `timeline.json`.
 - Do not apply `/generate`.

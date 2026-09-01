@@ -9,7 +9,7 @@ Compile chat English into a `.oe` file the user can read. Show the plan. Do not 
 
 ## Compile
 
-Write a `.oe` next to the project (often `DIR/script.oe` or a sibling path the user named).
+Write a `.oe` next to the project (often `DIR/script.oe` or a sibling path the user named). The file is a **complete program** relative to the ingested take (source clocks). Do not emit a one-line delta that only makes sense on an already-cut lockfile. Session edits mean rewriting the `.oe` in full, then apply.
 
 Rules:
 
