@@ -184,6 +184,12 @@ def test_render_concat_and_optional_subtitles(
     assert cmd[0] == "ffmpeg"
     assert "-f" in cmd and "concat" in cmd
     assert "-c:v" in cmd
+    assert cmd[cmd.index("-c:v") + 1] == "libx264"
+    assert "-pix_fmt" in cmd and cmd[cmd.index("-pix_fmt") + 1] == "yuv420p"
+    assert cmd[cmd.index("-map") + 1] == "0:v:0"
+    map_indices = [index for index, token in enumerate(cmd) if token == "-map"]
+    assert len(map_indices) >= 2
+    assert cmd[map_indices[1] + 1] == "0:a:0"
     vf = cmd[cmd.index("-vf") + 1]
     assert vf.startswith("subtitles=")
     concat = str(captured["concat"])
@@ -215,6 +221,66 @@ def test_render_omits_subtitles_filter_without_srt(
     cmd = captured["cmd"]
     assert isinstance(cmd, list)
     assert "-vf" not in cmd
+
+
+def test_render_retries_without_subtitles_when_filter_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    media = tmp_path / "talk.mp4"
+    media.write_bytes(b"not a real movie")
+    project_dir = tmp_path / "proj"
+    save_project(_sample_project(project_dir, media))
+    write_srt([(_sec(0), _sec(1), "world")], project_dir / "captions.srt")
+    out = tmp_path / "out.mp4"
+    calls: list[list[str]] = []
+
+    def fake_which(name: str) -> str | None:
+        return "/usr/bin/ffmpeg" if name == "ffmpeg" else None
+
+    def fake_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        calls.append(list(cmd))
+        if "-vf" in cmd:
+            return subprocess.CompletedProcess(
+                cmd,
+                1,
+                stdout=b"",
+                stderr=b"No such filter: 'subtitles'\n",
+            )
+        Path(cmd[-1]).write_bytes(b"mp4")
+        return subprocess.CompletedProcess(cmd, 0, stdout=b"", stderr=b"")
+
+    monkeypatch.setattr(shutil, "which", fake_which)
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    warning = render(project_dir, out)
+    assert out.exists()
+    assert warning == {
+        "ok": True,
+        "code": "CAPTIONS_NOT_BURNED",
+        "message": "ffmpeg has no subtitles filter; wrote MP4 and left captions.srt",
+    }
+    assert len(calls) == 2
+    assert "-vf" in calls[0]
+    assert "-vf" not in calls[1]
+    assert (project_dir / "captions.srt").is_file()
+
+
+def test_render_other_ffmpeg_failure_stays_not_ready(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    media = tmp_path / "talk.mp4"
+    media.write_bytes(b"not a real movie")
+    project_dir = tmp_path / "proj"
+    save_project(_sample_project(project_dir, media))
+    write_srt([(_sec(0), _sec(1), "world")], project_dir / "captions.srt")
+
+    def fake_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.CompletedProcess(cmd, 1, stdout=b"", stderr=b"encoder error")
+
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/ffmpeg" if name == "ffmpeg" else None)
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    with pytest.raises(EditError) as exc_info:
+        render(project_dir, tmp_path / "out.mp4")
+    assert exc_info.value.code == "NOT_READY"
 
 
 def test_apply_caption_writes_srt(tmp_path: Path, capsys: object) -> None:

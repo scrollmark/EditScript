@@ -14,7 +14,12 @@ from editscript.time import RationalTime
 from editscript.timeline import Clip, Timeline
 
 
-def render(project_dir: Path, out: Path) -> None:
+def _subtitles_filter_unavailable(stderr: str) -> bool:
+    lowered = stderr.lower()
+    return "no such filter" in lowered or "libass" in lowered
+
+
+def render(project_dir: Path, out: Path) -> dict[str, object] | None:
     if shutil.which("ffmpeg") is None:
         raise EditError("NOT_READY", "ffmpeg is not on PATH")
     project = load_project(project_dir)
@@ -22,27 +27,59 @@ def render(project_dir: Path, out: Path) -> None:
     if not clips:
         raise EditError("NOT_READY", "no clips on timeline")
     out.parent.mkdir(parents=True, exist_ok=True)
+    srt = project_dir / "captions.srt"
     with TemporaryDirectory() as tmp:
         list_path = Path(tmp) / "concat.txt"
         list_path.write_text(_concat_script(project_dir, clips), encoding="utf-8")
-        cmd = [
-            "ffmpeg",
-            "-y",
-            "-f",
-            "concat",
-            "-safe",
-            "0",
-            "-i",
-            str(list_path),
+        base = _ffmpeg_base(list_path)
+        encode = [
+            "-map",
+            "0:v:0",
+            "-map",
+            "0:a:0",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            str(out),
         ]
-        srt = project_dir / "captions.srt"
         if srt.is_file():
-            cmd.extend(["-vf", f"subtitles={_escape_filter_path(srt)}"])
-        cmd.extend(["-c:v", "libx264", "-c:a", "aac", str(out)])
-        completed = subprocess.run(cmd, capture_output=True, check=False)
-        if completed.returncode != 0 or not out.is_file():
+            burned = [*base, "-vf", f"subtitles=filename='{_escape_filter_path(srt)}'", *encode]
+            completed = subprocess.run(burned, capture_output=True, check=False)
+            if completed.returncode == 0 and out.is_file():
+                return None
             detail = _decode(completed.stderr)
+            if _subtitles_filter_unavailable(detail):
+                plain = [*base, *encode]
+                retry = subprocess.run(plain, capture_output=True, check=False)
+                if retry.returncode == 0 and out.is_file():
+                    return {
+                        "ok": True,
+                        "code": "CAPTIONS_NOT_BURNED",
+                        "message": "ffmpeg has no subtitles filter; wrote MP4 and left captions.srt",
+                    }
+                raise EditError("NOT_READY", f"ffmpeg render failed: {_decode(retry.stderr)}")
             raise EditError("NOT_READY", f"ffmpeg render failed: {detail}")
+        plain = [*base, *encode]
+        completed = subprocess.run(plain, capture_output=True, check=False)
+        if completed.returncode != 0 or not out.is_file():
+            raise EditError("NOT_READY", f"ffmpeg render failed: {_decode(completed.stderr)}")
+        return None
+
+
+def _ffmpeg_base(list_path: Path) -> list[str]:
+    return [
+        "ffmpeg",
+        "-y",
+        "-f",
+        "concat",
+        "-safe",
+        "0",
+        "-i",
+        str(list_path),
+    ]
 
 
 def _ordered_clips(timeline: Timeline) -> list[Clip]:

@@ -98,7 +98,9 @@ def _selector_from_cli(text: str, fps: Fraction) -> Selector:
 
 
 def _cmd_render(project_dir: Path, out: Path) -> int:
-    render(project_dir, out)
+    warning = render(project_dir, out)
+    if warning is not None:
+        print(json.dumps(warning), file=sys.stderr)
     return 0
 
 

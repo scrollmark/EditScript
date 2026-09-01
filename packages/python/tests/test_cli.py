@@ -128,6 +128,24 @@ def test_render_not_ready(
     assert payload["code"] == "NOT_READY"
 
 
+def test_render_cli_prints_captions_warning(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: object
+) -> None:
+    warning = {
+        "ok": True,
+        "code": "CAPTIONS_NOT_BURNED",
+        "message": "ffmpeg has no subtitles filter; wrote MP4 and left captions.srt",
+    }
+    monkeypatch.setattr("editscript.cli.render", lambda project_dir, out: warning)
+    code = main(
+        ["render", "--project", str(tmp_path / "proj"), "-o", str(tmp_path / "out.mp4")]
+    )
+    assert code == 0
+    payload = json.loads(capsys.readouterr().err)
+    assert payload["ok"] is True
+    assert payload["code"] == "CAPTIONS_NOT_BURNED"
+
+
 def test_project_roundtrip_preserves_times(tmp_path: Path) -> None:
     project_dir = tmp_path / "proj"
     save_project(_sample_project(project_dir))
