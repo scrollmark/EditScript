@@ -115,6 +115,54 @@ def test_apply_writes_timeline_and_journal(tmp_path: Path, capsys: object) -> No
     assert (project_dir / "script.oe").read_text(encoding="utf-8")
 
 
+def test_apply_replays_from_baseline_not_lockfile(tmp_path: Path, capsys: object) -> None:
+    project_dir = tmp_path / "proj"
+    save_project(_sample_project(project_dir))
+    first = tmp_path / "a.oe"
+    first.write_text("/cut [0s..1s]\n", encoding="utf-8")
+    second = tmp_path / "b.oe"
+    second.write_text("/cut [2s..4s]\n", encoding="utf-8")
+    assert main(["apply", str(first), "--project", str(project_dir)]) == 0
+    capsys.readouterr()
+    assert main(["apply", str(second), "--project", str(project_dir)]) == 0
+    capsys.readouterr()
+    loaded = load_project(project_dir)
+    clips = loaded.timeline.tracks[0].clips
+    assert len(clips) == 1
+    assert clips[0].source_in.seconds == Fraction(2, 1)
+    assert clips[0].source_out.seconds == Fraction(4, 1)
+    journal_text = (project_dir / "journal.jsonl").read_text(encoding="utf-8").strip().splitlines()
+    assert len(journal_text) == 1
+    assert (project_dir / "script.oe").read_text(encoding="utf-8").strip() == "/cut [2s..4s]"
+
+
+def test_apply_same_file_twice_is_idempotent(tmp_path: Path, capsys: object) -> None:
+    project_dir = tmp_path / "proj"
+    save_project(_sample_project(project_dir))
+    src = tmp_path / "edit.oe"
+    src.write_text("/cut [1s..3s]\n", encoding="utf-8")
+    assert main(["apply", str(src), "--project", str(project_dir)]) == 0
+    capsys.readouterr()
+    first = (project_dir / "timeline.json").read_text(encoding="utf-8")
+    assert main(["apply", str(src), "--project", str(project_dir)]) == 0
+    capsys.readouterr()
+    assert (project_dir / "timeline.json").read_text(encoding="utf-8") == first
+    loaded = load_project(project_dir)
+    assert loaded.timeline.sequence_duration().seconds == Fraction(2, 1)
+
+
+def test_apply_dry_run_does_not_write_baseline(tmp_path: Path, capsys: object) -> None:
+    project_dir = tmp_path / "proj"
+    save_project(_sample_project(project_dir))
+    src = tmp_path / "edit.oe"
+    src.write_text("/cut [1s..3s]\n", encoding="utf-8")
+    before_timeline = (project_dir / "timeline.json").read_text(encoding="utf-8")
+    assert main(["apply", str(src), "--project", str(project_dir), "--dry-run"]) == 0
+    capsys.readouterr()
+    assert not (project_dir / "baseline.json").exists()
+    assert (project_dir / "timeline.json").read_text(encoding="utf-8") == before_timeline
+
+
 def test_render_not_ready(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: object
 ) -> None:

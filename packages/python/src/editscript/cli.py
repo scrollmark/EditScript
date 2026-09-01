@@ -16,7 +16,7 @@ from editscript.ingest import ingest
 from editscript.lower import lower
 from editscript.parse import parse_oe
 from editscript.peek import apply_peek_cli_clock, peek
-from editscript.project import journal_to_jsonable, load_project, save_project
+from editscript.project import journal_to_jsonable, load_project, resolve_baseline, save_project
 from editscript.render import render
 
 
@@ -106,8 +106,9 @@ def _cmd_render(project_dir: Path, out: Path) -> int:
 
 def _cmd_apply(path: Path, project_dir: Path, dry_run: bool) -> int:
     project = load_project(project_dir)
-    script = parse_oe(_read_text(path), fps=project.timeline.fps)
-    timeline, journal = lower(script, project.timeline, project.index)
+    baseline = resolve_baseline(project, persist=not dry_run)
+    script = parse_oe(_read_text(path), fps=baseline.fps)
+    timeline, journal = lower(script, baseline, project.index)
     printable = journal_to_jsonable(journal)
     print(json.dumps(printable, indent=2))
     if dry_run:
@@ -115,7 +116,7 @@ def _cmd_apply(path: Path, project_dir: Path, dry_run: bool) -> int:
     if any(step.get("op") == "caption" for step in journal):
         write_srt(cues_from_index(project.index, timeline), project_dir / "captions.srt")
     project.timeline = timeline
-    project.journal.append(printable)
+    project.journal = [printable]
     project.script = format_oe(script)
     save_project(project)
     return 0
