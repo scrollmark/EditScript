@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from editscript.ast import QuerySelector, script_from_json, script_to_json
+from editscript.ast import RangeSelector, QuerySelector, UnionSelector, script_from_json, script_to_json
 from editscript.errors import EditError
 
 FIXTURE: dict[str, object] = {
@@ -313,6 +313,74 @@ def test_rejects_bool_seconds_in_range_start() -> None:
                     "type": "range",
                     "start": {"s": True},
                     "end": {"s": "20"},
+                },
+            }
+        ],
+    }
+    with pytest.raises(EditError) as exc_info:
+        script_from_json(raw)
+    assert exc_info.value.code == "PARSE"
+
+
+def test_union_selector_roundtrip_json() -> None:
+    raw: dict[str, object] = {
+        "version": 1,
+        "constraints": [],
+        "ops": [
+            {
+                "op": "cut",
+                "selector": {
+                    "type": "union",
+                    "items": [
+                        {"type": "range", "start": {"s": "1"}, "end": {"s": "2"}},
+                        {"type": "range", "start": {"s": "4"}, "end": {"s": "5"}},
+                    ],
+                },
+            }
+        ],
+    }
+    script = script_from_json(raw)
+    selector = script.ops[0].selector
+    assert isinstance(selector, UnionSelector)
+    assert len(selector.items) == 2
+    assert isinstance(selector.items[0], RangeSelector)
+    assert script_to_json(script) == raw
+
+
+def test_schema_accepts_union_selector() -> None:
+    jsonschema = pytest.importorskip("jsonschema")
+    schema = _load_schema()
+    raw = {
+        "version": 1,
+        "constraints": [],
+        "ops": [
+            {
+                "op": "cut",
+                "selector": {
+                    "type": "union",
+                    "items": [
+                        {"type": "range", "start": {"s": 1}, "end": {"s": 2}},
+                        {"type": "range", "start": {"s": 4}, "end": {"s": 5}},
+                    ],
+                },
+            }
+        ],
+    }
+    jsonschema.validate(instance=raw, schema=schema)
+
+
+def test_union_selector_requires_two_items() -> None:
+    raw: dict[str, object] = {
+        "version": 1,
+        "constraints": [],
+        "ops": [
+            {
+                "op": "cut",
+                "selector": {
+                    "type": "union",
+                    "items": [
+                        {"type": "range", "start": {"s": "1"}, "end": {"s": "2"}},
+                    ],
                 },
             }
         ],

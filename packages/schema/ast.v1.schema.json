@@ -30,7 +30,8 @@
       "oneOf": [
         { "$ref": "#/$defs/entitySelector" },
         { "$ref": "#/$defs/rangeSelector" },
-        { "$ref": "#/$defs/querySelector" }
+        { "$ref": "#/$defs/querySelector" },
+        { "$ref": "#/$defs/unionSelector" }
       ]
     },
     "entitySelector": {
@@ -77,6 +78,19 @@
         { "required": ["all"] },
         { "required": ["any"] }
       ]
+    },
+    "unionSelector": {
+      "type": "object",
+      "required": ["type", "items"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "union" },
+        "items": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/selector" },
+          "minItems": 2
+        }
+      }
     },
     "queryPredicate": {
       "type": "object",

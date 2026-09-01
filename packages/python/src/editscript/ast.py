@@ -43,7 +43,13 @@ class QuerySelector:
     type: Literal["query"] = "query"
 
 
-Selector = EntitySelector | RangeSelector | QuerySelector
+@dataclass
+class UnionSelector:
+    items: list[Selector]
+    type: Literal["union"] = "union"
+
+
+Selector = EntitySelector | RangeSelector | QuerySelector | UnionSelector
 
 
 @dataclass
@@ -151,6 +157,11 @@ def _selector_from_json(data: object) -> Selector:
         if not isinstance(any_raw, list):
             raise EditError("PARSE", "query selector any must be an array")
         return QuerySelector(any=[_predicate_from_json(item) for item in any_raw])
+    if sel_type == "union":
+        items_raw = obj.get("items")
+        if not isinstance(items_raw, list) or len(items_raw) < 2:
+            raise EditError("PARSE", "union selector requires at least two items")
+        return UnionSelector(items=[_selector_from_json(item) for item in items_raw])
     raise EditError("PARSE", f"unknown selector type: {sel_type!r}")
 
 
@@ -267,6 +278,11 @@ def _selector_to_json(selector: Selector) -> dict[str, object]:
         return {
             "type": "query",
             "any": [_predicate_to_json(pred) for pred in selector.any],
+        }
+    if isinstance(selector, UnionSelector):
+        return {
+            "type": "union",
+            "items": [_selector_to_json(item) for item in selector.items],
         }
     raise EditError("PARSE", f"unknown selector type: {type(selector)!r}")
 
