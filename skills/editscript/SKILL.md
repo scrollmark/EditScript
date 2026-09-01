@@ -28,7 +28,7 @@ Run these steps in order. Do not skip a gate.
 - **Never call ffmpeg** (or ffprobe, or other host internals) as a mutation path. Ingest, peek, apply, and render go through `oe`.
 - **`/generate` is unavailable.** No plugin is registered. `oe apply` of `/generate` returns `SPEND_REQUIRED`. With `!no-genmedia` it returns `CONSTRAINT`. Quote that to the user. Do not call a generation API. Do not invent a provider id.
 - **Closed verbs only.** Compile English into the grammar in the design spec. Invented `/verb` is `UNKNOWN_VERB`.
-- **v0 apply lowers** `remove`, `cut` (keep-ranges), `caption`, `peek`, and `render`. Other parsed verbs return `UNSUPPORTED_OP` on apply.
+- **v0 apply lowers** `remove`, `/cut` (one or more juxtaposed keep ranges), `caption`, `peek`, and `render`. Other parsed verbs return `UNSUPPORTED_OP` on apply.
 - **Peek before destructive ops.** Look at the JPEGs under `reviews/`. Peek again after apply.
 - **Show `.oe` before apply.** The user must be able to read the file you will apply.
 
@@ -54,3 +54,5 @@ Run these steps in order. Do not skip a gate.
 | `UNSUPPORTED_OP` | Verb parses but v0 does not lower it |
 | `NOT_READY` | Missing media, transcript, or engine binary on PATH |
 | `SPEND_REQUIRED` | `/generate` with no plugin registered |
+
+`CAPTIONS_NOT_BURNED` is a warning on a successful render, not an `oe` failure code.

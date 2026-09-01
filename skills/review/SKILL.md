@@ -23,7 +23,7 @@ If the stills are wrong, compile a new `.oe` and go back through plan â†’ peek â
 oe render --project DIR -o OUT.mp4
 ```
 
-Concatenates the current timeline and burns `DIR/captions.srt` when that file exists (written by `/caption` on apply).
+Concatenates the current timeline. If stderr JSON has `"code": "CAPTIONS_NOT_BURNED"` and exit 0, the MP4 exists, captions are `DIR/captions.srt` (not burned). Report that. Do not call ffmpeg to force a burn.
 
 `NOT_READY` means missing engine binary on PATH, missing media, or no clips. Report the JSON error. Do not invoke ffmpeg yourself.
 

@@ -15,7 +15,7 @@ Rules:
 
 - Closed verbs only. Unknown `/verb` is `UNKNOWN_VERB`.
 - Every `@` must already exist: confirmed character, marker, clip, or quote in the index. **Never invent `@` ids.** If the user said a name that is not in `characters.json`, return to `skills/characters/SKILL.md`.
-- v0 apply lowers `remove`, `cut` (keep-ranges), `caption`, `peek`, `render`. Other verbs parse and then `UNSUPPORTED_OP` on apply — do not emit them unless the user accepts that apply will fail.
+- v0 apply lowers `remove`, `/cut` (one or more juxtaposed ranges — union keep-set), `caption`, `peek`, `render`. Other verbs parse and then `UNSUPPORTED_OP` on apply — do not emit them unless the user accepts that apply will fail.
 - `/generate` is unavailable (no plugin / `SPEND_REQUIRED`). Do not emit `/generate`. If the user asks, quote that it is unavailable. `!no-genmedia` forbids it with `CONSTRAINT`.
 - Constraints the user stated belong as `!` lines (`!preserve @hook`, `!no-genmedia`, …).
 - `scope` is a keyword, not a `/verb`.
@@ -27,6 +27,10 @@ oe parse FILE.oe
 ```
 
 Expect JSON AST on stdout, exit `0`. On `PARSE` / `UNKNOWN_VERB`, fix the file. `oe parse` does not resolve `@` against the project; unresolved names surface on peek/apply.
+
+## Keep islands
+
+After characters are frozen, read DIR/index.json words. Print timed text with source clocks. Propose keep islands (hook, CTA, usable takes). Drop restarts. Emit one /cut with juxtaposed source ranges, plus /remove where pause > 400ms, plus /caption if the user asked for captions. Never invent @ markers. Peek keep ranges as [src: …] before apply. The user confirms the .oe.
 
 ## Show the plan
 

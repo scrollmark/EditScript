@@ -30,7 +30,7 @@ If any gate fails, stop.
 
 ## v0
 
-Apply lowers `remove`, `cut` (keep-ranges), `caption`, `peek`, `render`.
+Apply lowers `remove`, `/cut` (one or more juxtaposed keep ranges), `caption`, `peek`, `render`.
 
 - `/generate` → `SPEND_REQUIRED` (`no plugin registered`). With `!no-genmedia` → `CONSTRAINT`. Quote that `/generate` is unavailable. Do not retry with a provider name.
 - Other closed verbs → `UNSUPPORTED_OP`.
@@ -38,7 +38,7 @@ Apply lowers `remove`, `cut` (keep-ranges), `caption`, `peek`, `render`.
 
 ## After apply
 
-Peek again, then render if the user wants an MP4 (`skills/review/SKILL.md`).
+Peek again, then render if the user wants an MP4 (`skills/review/SKILL.md`). `CAPTIONS_NOT_BURNED` is a warning on a successful render, not an `oe` failure code.
 
 ## Do not
 

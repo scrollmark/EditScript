@@ -22,7 +22,12 @@ oe peek @intro --project DIR
 oe peek @nikhil --project DIR
 oe peek "[00:12.4..00:18.2]" --project DIR
 oe peek @"we launched last year" --project DIR
+oe peek "[0s..6s]" --project DIR
+oe peek "[src: 8.64s..19.52s]" --project DIR
+oe peek "[tl: 0s..6s]" --project DIR
 ```
+
+On **`oe peek` only**, a bare range is timeline time (the output). Source is `[src: …]`. Inside a `.oe` file, a bare range is still source. After apply, peek the output with a bare range; before apply, peek keep-ranges as source.
 
 Stills write to `DIR/reviews/peek-01.jpg` … `peek-06.jpg` (count clamped 1–6). The next peek overwrites the same names.
 

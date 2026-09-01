@@ -1,4 +1,5 @@
 from fractions import Fraction
+from pathlib import Path
 
 import pytest
 
@@ -250,3 +251,36 @@ def test_cut_tl_range_in_file_uses_timeline_clock() -> None:
     kept = out.tracks[0].clips[0]
     assert kept.source_in.seconds == Fraction(8, 1)
     assert kept.source_out.seconds == Fraction(10, 1)
+
+
+def test_gallery_script_applies_without_unsupported_ops() -> None:
+    gallery = (
+        Path(__file__).resolve().parents[3]
+        / "examples"
+        / "talking-head-tighten"
+        / "script.oe"
+    )
+    script = parse_oe(gallery.read_text(encoding="utf-8"))
+    words = [
+        Word("hello", _sec(0), _sec(1), "c0"),
+        Word("world", _sec(3), _sec(4), "c0"),
+    ]
+    idx = Index(
+        words=words,
+        markers={},
+        clips={"interview": "a"},
+        characters={"nikhil": "c0"},
+    )
+    clip = Clip(
+        "a",
+        "V1",
+        _sec(0),
+        _sec(4),
+        _sec(0),
+        _sec(4),
+        media_id="interview",
+    )
+    tl = Timeline(Fraction(30, 1), [Track("V1", "video", [clip])])
+    out, journal = lower(script, tl, idx)
+    assert out.sequence_duration().seconds <= Fraction(4, 1)
+    assert all(step["op"] in {"split", "delete", "caption"} for step in journal)

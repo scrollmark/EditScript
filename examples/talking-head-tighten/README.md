@@ -1,10 +1,12 @@
 # Talking-head tighten
 
-User prompt (`prompt.txt`):
+`oe parse` of this file exits 0.
 
-> Tighten this interview, drop long pauses, captions, keep the opening hook
+After ingest + characters, `oe apply` succeeds (`remove`, `caption` only).
 
-That English compiles to `script.oe` beside this file (same text as the parser fixture).
+Agents add `/cut [srcA] [srcB]` from `index.json` after the user confirms keep islands. Do not invent `@intro` / `@hook` / `@dialogue`.
+
+`/music` is not in this example because v0 apply returns `UNSUPPORTED_OP`.
 
 ```
 oe parse examples/talking-head-tighten/script.oe
@@ -12,4 +14,4 @@ oe parse examples/talking-head-tighten/script.oe
 
 Expect JSON AST on stdout, exit `0`.
 
-This folder does not include source media, a rendered MP4, or a poster frame. To run the loop on a take: ingest into a project, freeze characters, then `oe peek` / `oe apply` / `oe render` as in `skills/editscript/SKILL.md`. v0 apply lowers `remove`, `cut`, `caption`, `peek`, and `render`; other verbs in the script parse and then return `UNSUPPORTED_OP`.
+This folder does not include source media, a rendered MP4, or a poster frame. To run the loop on a take: ingest into a project, freeze characters, then `oe peek` / `oe apply` / `oe render` as in `skills/editscript/SKILL.md`.
