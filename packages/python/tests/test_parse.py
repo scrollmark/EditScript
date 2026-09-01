@@ -93,10 +93,16 @@ def test_tighten_intro_ast_shape() -> None:
 
     music = script.ops[2]
     assert music.op == "music"
-    assert isinstance(music.selector, RangeSelector)
-    assert music.selector.entity == "upbeat-track"
-    assert music.selector.start == {"s": 0}
-    assert music.selector.end == {"entity": "intro", "field": "end"}
+    assert isinstance(music.selector, UnionSelector)
+    assert len(music.selector.items) == 2
+    music_entity = music.selector.items[0]
+    music_range = music.selector.items[1]
+    assert isinstance(music_entity, EntitySelector)
+    assert music_entity.id == "upbeat-track"
+    assert isinstance(music_range, RangeSelector)
+    assert music_range.entity is None
+    assert music_range.start == {"s": 0}
+    assert music_range.end == {"entity": "intro", "field": "end"}
     assert music.params["volume"] == "-16dB"
     assert music.params["duck"] == {
         "target": {"type": "entity", "id": "dialogue"},
@@ -228,6 +234,22 @@ def test_entity_attached_range_is_not_a_union() -> None:
     assert isinstance(selector, RangeSelector)
     assert selector.entity == "interview"
     assert selector.clock == "src"
+
+
+def test_spaced_quoted_entity_then_range_is_a_union() -> None:
+    script = parse_oe('/cut @"hook line" [76s..90s]')
+    selector = script.ops[0].selector
+    assert isinstance(selector, UnionSelector)
+    assert len(selector.items) == 2
+    entity = selector.items[0]
+    rng = selector.items[1]
+    assert isinstance(entity, EntitySelector)
+    assert entity.id == "hook line"
+    assert entity.quoted is True
+    assert isinstance(rng, RangeSelector)
+    assert rng.entity is None
+    assert rng.start == {"s": 76}
+    assert rng.end == {"s": 90}
 
 
 def test_remove_range_then_filler_param_is_not_union() -> None:

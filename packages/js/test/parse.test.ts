@@ -125,10 +125,15 @@ test("tighten-intro.oe AST extras match Python", () => {
   const music = script.ops[2];
   assert.equal(music?.op, "music");
   assert.deepEqual(music?.selector, {
-    type: "range",
-    start: { s: 0 },
-    end: { entity: "intro", field: "end" },
-    entity: "upbeat-track",
+    type: "union",
+    items: [
+      { type: "entity", id: "upbeat-track" },
+      {
+        type: "range",
+        start: { s: 0 },
+        end: { entity: "intro", field: "end" },
+      },
+    ],
   });
   assert.equal(music?.params?.["volume"], "-16dB");
   assert.deepEqual(music?.params?.["duck"], {
@@ -281,4 +286,60 @@ test("entity-attached range is not a union", () => {
   }
   assert.equal(selector.entity, "interview");
   assert.equal(selector.clock, "src");
+});
+
+test("spaced quoted entity then range is a union", () => {
+  const script = parseOe('/cut @"hook line" [76s..90s]');
+  const selector = script.ops[0]?.selector;
+  assert.equal(selector?.type, "union");
+  if (selector?.type !== "union") {
+    return;
+  }
+  assert.equal(selector.items.length, 2);
+  assert.deepEqual(selector.items[0], {
+    type: "entity",
+    id: "hook line",
+    quoted: true,
+  });
+  assert.equal(selector.items[1]?.type, "range");
+  if (selector.items[1]?.type !== "range") {
+    return;
+  }
+  assert.equal(selector.items[1].entity, undefined);
+  assert.deepEqual(selector.items[1].start, { s: 76 });
+  assert.deepEqual(selector.items[1].end, { s: 90 });
+});
+
+test("standalone src and tl clocks parse on a range", () => {
+  const src = parseOe("/cut [src: 1s..2s]");
+  const srcSel = src.ops[0]?.selector;
+  assert.equal(srcSel?.type, "range");
+  if (srcSel?.type === "range") {
+    assert.equal(srcSel.clock, "src");
+    assert.deepEqual(srcSel.start, { s: 1 });
+    assert.deepEqual(srcSel.end, { s: 2 });
+    assert.equal(srcSel.entity, undefined);
+  }
+
+  const tl = parseOe("/cut [tl: 1s..2s]");
+  const tlSel = tl.ops[0]?.selector;
+  assert.equal(tlSel?.type, "range");
+  if (tlSel?.type === "range") {
+    assert.equal(tlSel.clock, "tl");
+    assert.deepEqual(tlSel.start, { s: 1 });
+    assert.deepEqual(tlSel.end, { s: 2 });
+  }
+});
+
+test("formatOe roundtrips standalone clocks and spaced quote union", () => {
+  for (const text of [
+    "/cut [src: 1s..2s]\n",
+    "/cut [tl: 1s..2s]\n",
+    '/cut @"hook line" [76s..90s]\n',
+  ]) {
+    const once = parseOe(text);
+    const formatted = formatOe(once);
+    const twice = parseOe(formatted);
+    assert.deepEqual(sortKeys(once), sortKeys(twice));
+  }
 });

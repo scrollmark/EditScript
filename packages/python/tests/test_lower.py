@@ -233,6 +233,28 @@ def test_cut_two_islands_packs_both() -> None:
     assert any(step["op"] == "delete" for step in journal)
 
 
+def test_cut_tl_after_islands_skips_already_removed_hole() -> None:
+    clip = Clip(
+        "clip-0",
+        "V1",
+        _sec(0),
+        _sec(10),
+        _sec(0),
+        _sec(10),
+        media_id="interview",
+    )
+    tl = Timeline(Fraction(30, 1), [Track("V1", "video", [clip])])
+    idx = Index(words=[], markers={}, clips={"interview": "clip-0"}, characters={})
+    first, _journal = lower(parse_oe("/cut [1s..2s] [8s..10s]\n"), tl, idx)
+    assert first.sequence_duration().seconds == Fraction(3, 1)
+    second, _journal = lower(parse_oe("/cut [tl: 0s..3s]\n"), first, idx)
+    assert second.sequence_duration().seconds == Fraction(3, 1)
+    sources = [
+        (item.source_in.seconds, item.source_out.seconds) for item in second.tracks[0].clips
+    ]
+    assert sources == [(Fraction(1, 1), Fraction(2, 1)), (Fraction(8, 1), Fraction(10, 1))]
+
+
 def test_cut_tl_range_in_file_uses_timeline_clock() -> None:
     clip = Clip(
         "clip-0",

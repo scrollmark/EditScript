@@ -10,7 +10,6 @@ import type {
   RangeSelector,
   Script,
   Selector,
-  UnionSelector,
 } from "./types.js";
 
 const IDENT_RE = /^[A-Za-z_][A-Za-z0-9_-]*$/;

@@ -68,7 +68,7 @@ def _peek_source_samples(
     ranges: list[tuple[RationalTime, RationalTime]],
     count: int,
 ) -> list[tuple[RationalTime, Clip]]:
-    mapped: list[tuple[Fraction, Fraction, Clip]] = []
+    mapped: list[tuple[Fraction, Fraction, Fraction, Clip]] = []
     for start, end in ranges:
         for clip in _iter_clips(timeline):
             overlap = _overlap(clip.source_in.seconds, clip.source_out.seconds, start.seconds, end.seconds)
@@ -78,7 +78,7 @@ def _peek_source_samples(
             tl_a = clip.start.seconds + (src_a - clip.source_in.seconds) / clip.rate
             tl_b = clip.start.seconds + (src_b - clip.source_in.seconds) / clip.rate
             if tl_b > tl_a:
-                mapped.append((tl_a, tl_b, clip))
+                mapped.append((tl_a, tl_b, src_a, clip))
     if not mapped:
         raise EditError("UNRESOLVED_ENTITY", "selector has no overlap with the current timeline")
     mapped.sort(key=lambda item: (item[0], item[1]))
@@ -88,7 +88,7 @@ def _peek_source_samples(
 
 
 def _concat_offset_to_source(
-    mapped: list[tuple[Fraction, Fraction, Clip]],
+    mapped: list[tuple[Fraction, Fraction, Fraction, Clip]],
     offset: Fraction,
     total: Fraction,
 ) -> tuple[RationalTime, Clip]:
@@ -99,7 +99,7 @@ def _concat_offset_to_source(
         remaining = total
     cursor = Fraction(0, 1)
     last = mapped[-1]
-    for index, (tl_a, tl_b, clip) in enumerate(mapped):
+    for index, (tl_a, tl_b, src_a, clip) in enumerate(mapped):
         span = tl_b - tl_a
         next_cursor = cursor + span
         is_last = index == len(mapped) - 1
@@ -109,11 +109,11 @@ def _concat_offset_to_source(
                 local = Fraction(0, 1)
             if local > span:
                 local = span
-            source = clip.source_in.seconds + local * clip.rate
+            source = src_a + local * clip.rate
             return RationalTime.from_seconds(source), clip
         cursor = next_cursor
-    source = last[2].source_in.seconds + (last[1] - last[0]) * last[2].rate
-    return RationalTime.from_seconds(source), last[2]
+    source = last[2] + (last[1] - last[0]) * last[3].rate
+    return RationalTime.from_seconds(source), last[3]
 
 
 def _iter_clips(timeline: Timeline) -> list[Clip]:

@@ -78,6 +78,11 @@ def test_roundtrip_union_cut() -> None:
     assert "[1s..2s] [4s..5s]" in formatted
 
 
+def test_roundtrip_spaced_quoted_entity_then_range() -> None:
+    formatted = _assert_roundtrip('/cut @"hook line" [76s..90s]')
+    assert '@"hook line" [76s..90s]' in formatted
+
+
 def test_roundtrip_clip_dotted_id() -> None:
     formatted = _assert_roundtrip("/peek @clip-0.1")
     assert "@clip-0.1" in formatted

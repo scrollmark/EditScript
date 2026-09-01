@@ -406,6 +406,62 @@ def test_peek_maps_through_kept_clip_windows(
         assert source <= Fraction(4, 1)
 
 
+def test_peek_partial_span_samples_from_overlap_not_clip_in(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    media = tmp_path / "talk.mp4"
+    media.write_bytes(b"not a real movie")
+    project_dir = tmp_path / "proj"
+    clip = Clip(
+        "a",
+        "V1",
+        _sec(0),
+        _sec(4),
+        _sec(8),
+        _sec(12),
+        media_id=str(media),
+    )
+    timeline = Timeline(Fraction(30, 1), [Track("V1", "video", [clip])])
+    save_project(
+        Project(
+            path=project_dir,
+            timeline=timeline,
+            index=Index(words=[], markers={}, clips={}, characters={}),
+            journal=[],
+            script="",
+        )
+    )
+    loaded = load_project(project_dir)
+    ss_times: list[str] = []
+
+    def fake_which(name: str) -> str | None:
+        return "/usr/bin/ffmpeg" if name == "ffmpeg" else None
+
+    def fake_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        ss_times.append(cmd[cmd.index("-ss") + 1])
+        dest = Path(cmd[-1])
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(b"jpeg")
+        return subprocess.CompletedProcess(cmd, 0, stdout=b"", stderr=b"")
+
+    monkeypatch.setattr(shutil, "which", fake_which)
+    monkeypatch.setattr(subprocess, "run", fake_run)
+
+    paths = peek(
+        loaded,
+        RangeSelector(start={"s": 10}, end={"s": 11}),
+        project_dir / "reviews",
+        count=3,
+    )
+    assert len(paths) == 3
+    sources = [Fraction(item) for item in ss_times]
+    assert sources[0] == Fraction(10, 1)
+    assert sources[-1] == Fraction(11, 1)
+    for source in sources:
+        assert source >= Fraction(10, 1)
+        assert source <= Fraction(11, 1)
+
+
 def test_peek_fully_removed_range_is_unresolved(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

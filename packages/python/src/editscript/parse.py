@@ -162,7 +162,7 @@ class _Parser:
 
     def _parse_attached_selector(self) -> dict[str, object]:
         selector = self._parse_selector()
-        if selector.get("type") == "entity" and self._continue_statement() and self._peek() == "[":
+        if selector.get("type") == "entity" and self._peek() == "[":
             rng = self._parse_range()
             entity_id = selector["id"]
             namespace = selector.get("namespace")

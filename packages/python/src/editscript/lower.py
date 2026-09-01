@@ -62,7 +62,7 @@ def _apply_op(
         keep = _selector_ranges(op.selector, index, scope, timeline)
         window = _cut_window(timeline, keep, scope)
         discarded = _complement(keep, window) if window is not None else []
-        return _extract_ranges(timeline, discarded, journal)
+        return _extract_ranges(timeline, discarded, journal, skip_missing=True)
     raise EditError("UNSUPPORTED_OP", f"unsupported verb: {op.op}")
 
 
@@ -191,10 +191,12 @@ def _extract_ranges(
     timeline: Timeline,
     ranges: list[tuple[RationalTime, RationalTime]],
     journal: list[dict[str, object]],
+    *,
+    skip_missing: bool = False,
 ) -> Timeline:
     current = timeline
     for start, end in reversed(_merge_ranges(ranges)):
-        current = _extract_span(current, start, end, journal)
+        current = _extract_span(current, start, end, journal, skip_missing=skip_missing)
     return current
 
 
@@ -203,11 +205,15 @@ def _extract_span(
     start: RationalTime,
     end: RationalTime,
     journal: list[dict[str, object]],
+    *,
+    skip_missing: bool = False,
 ) -> Timeline:
     if end.seconds <= start.seconds:
         return timeline
     clips = _clips_overlapping_source(timeline, start.seconds, end.seconds)
     if not clips:
+        if skip_missing:
+            return timeline
         raise EditError(
             "CONSTRAINT",
             f"range {start.seconds}..{end.seconds} has no source overlap on the current timeline",

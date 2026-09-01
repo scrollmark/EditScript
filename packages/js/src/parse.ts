@@ -205,7 +205,7 @@ class Parser {
 
   parseAttachedSelector(): Record<string, unknown> {
     const selector = this.parseSelector();
-    if (selector["type"] === "entity" && this.continueStatement() && this.peek() === "[") {
+    if (selector["type"] === "entity" && this.peek() === "[") {
       const rng = this.parseRange();
       const entityId = selector["id"];
       const namespace = selector["namespace"];
@@ -303,25 +303,7 @@ class Parser {
   }
 
   parseRange(): Record<string, unknown> {
-    if (this.peek() !== "[") {
-      throw this.error("PARSE", "expected '['");
-    }
-    this.advance();
-    this.skipHorizontal();
-    const start = this.parseTime();
-    this.skipHorizontal();
-    if (!this.startsWith("..")) {
-      throw this.error("PARSE", "expected '..' in range");
-    }
-    this.advance(2);
-    this.skipHorizontal();
-    const end = this.parseTime();
-    this.skipHorizontal();
-    if (this.peek() !== "]") {
-      throw this.error("PARSE", "expected ']'");
-    }
-    this.advance();
-    return { type: "range", start, end };
+    return this.parseTimespecBrackets();
   }
 
   parseQuery(): Record<string, unknown> {
