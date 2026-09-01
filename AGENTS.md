@@ -28,5 +28,3 @@ oe render --project DIR -o OUT.mp4
 ```
 
 Errors print JSON on stderr (`ok`, `code`, `message`, `span`) and exit `1`.
-
-Walkthrough: [docs/usage.md](docs/usage.md).
