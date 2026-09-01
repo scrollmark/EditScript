@@ -14,6 +14,7 @@ from editscript.ast import (
     RangeSelector,
     Script,
     Selector,
+    UnionSelector,
 )
 from editscript.errors import EditError
 from editscript.parse import parse_value_token
@@ -92,6 +93,8 @@ def _format_selector(selector: Selector) -> str:
         return _format_range(selector)
     if isinstance(selector, QuerySelector):
         return _format_query(selector)
+    if isinstance(selector, UnionSelector):
+        return " ".join(_format_selector(item) for item in selector.items)
     raise EditError("PARSE", f"unknown selector type: {type(selector)!r}")
 
 
@@ -272,9 +275,15 @@ def _is_ident(text: str) -> bool:
     return _IDENT_RE.fullmatch(text) is not None
 
 
+def _is_name_segment(text: str) -> bool:
+    return _is_ident(text) or text.isdigit()
+
+
 def _is_dotted_ident(text: str) -> bool:
     parts = text.split(".")
-    return bool(parts) and all(_is_ident(part) for part in parts)
+    if not parts or not _is_ident(parts[0]):
+        return False
+    return all(_is_name_segment(part) for part in parts)
 
 
 def _is_time_shaped(value: dict[str, object]) -> bool:

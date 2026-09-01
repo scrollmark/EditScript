@@ -4,6 +4,7 @@ from editscript.ast import (
     EntitySelector,
     QuerySelector,
     RangeSelector,
+    UnionSelector,
     script_to_json,
 )
 from editscript.errors import EditError
@@ -200,6 +201,52 @@ def test_unknown_verb_has_span() -> None:
         assert err.code == "UNKNOWN_VERB"
         assert err.line == 1
         assert err.column is not None
+        return
+    raise AssertionError("expected EditError")
+
+
+def test_cut_juxtaposed_ranges_parse_as_union() -> None:
+    script = parse_oe("/cut [1s..2s] [4s..5s]\n")
+    selector = script.ops[0].selector
+    assert isinstance(selector, UnionSelector)
+    assert len(selector.items) == 2
+    first = selector.items[0]
+    second = selector.items[1]
+    assert isinstance(first, RangeSelector)
+    assert isinstance(second, RangeSelector)
+    assert first.start == {"s": 1}
+    assert first.end == {"s": 2}
+    assert second.start == {"s": 4}
+    assert second.end == {"s": 5}
+    assert first.clock is None
+    assert first.entity is None
+
+
+def test_entity_attached_range_is_not_a_union() -> None:
+    script = parse_oe("/cut @interview[src: 2:14..2:20]")
+    selector = script.ops[0].selector
+    assert isinstance(selector, RangeSelector)
+    assert selector.entity == "interview"
+    assert selector.clock == "src"
+
+
+def test_remove_range_then_filler_param_is_not_union() -> None:
+    script = parse_oe('/remove [1s..2s] filler=["um"]\n')
+    selector = script.ops[0].selector
+    assert isinstance(selector, RangeSelector)
+    assert script.ops[0].params["filler"] == ["um"]
+
+
+def test_clip_dotted_numeric_id_parses() -> None:
+    script = parse_oe("/peek @clip-0.1")
+    assert script.ops[0].selector == EntitySelector(id="clip-0.1")
+
+
+def test_leading_digit_entity_is_parse_error() -> None:
+    try:
+        parse_oe("/peek @1")
+    except EditError as err:
+        assert err.code == "PARSE"
         return
     raise AssertionError("expected EditError")
 

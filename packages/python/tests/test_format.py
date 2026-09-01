@@ -73,6 +73,17 @@ def test_roundtrip_duration_shaped_string_param() -> None:
     assert 'text="2s"' in formatted
 
 
+def test_roundtrip_union_cut() -> None:
+    formatted = _assert_roundtrip("/cut [1s..2s] [4s..5s]")
+    assert "[1s..2s] [4s..5s]" in formatted
+
+
+def test_roundtrip_clip_dotted_id() -> None:
+    formatted = _assert_roundtrip("/peek @clip-0.1")
+    assert "@clip-0.1" in formatted
+    assert '"' not in formatted
+
+
 def test_roundtrip_duration_shaped_string_in_list() -> None:
     once = parse_oe('/mark tags=["400ms"]')
     formatted = format_oe(once)

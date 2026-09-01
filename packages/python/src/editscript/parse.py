@@ -43,6 +43,7 @@ CLOSED_VERBS: frozenset[str] = frozenset(
 )
 
 _IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")
+_UINT_RE = re.compile(r"[0-9]+")
 _DURATION_RE = re.compile(r"-?\d+(?:\.\d+)?(?:ms|s|f|b)(?![A-Za-z0-9_])")
 _TIMECODE_RE = re.compile(r"\d+:\d+(?::\d+)?(?:\.\d+)?")
 _NUMBER_RE = re.compile(r"-?\d+(?:\.\d+)?")
@@ -152,6 +153,14 @@ class _Parser:
         return self._peek() == "@" or self._peek() == "[" or self._looking_at_word("where")
 
     def _parse_selector_maybe_juxtaposed(self) -> dict[str, object]:
+        items = [self._parse_attached_selector()]
+        while self._continue_statement() and self._at_selector_start():
+            items.append(self._parse_attached_selector())
+        if len(items) == 1:
+            return items[0]
+        return {"type": "union", "items": items}
+
+    def _parse_attached_selector(self) -> dict[str, object]:
         selector = self._parse_selector()
         if selector.get("type") == "entity" and self._continue_statement() and self._peek() == "[":
             rng = self._parse_range()
@@ -190,7 +199,7 @@ class _Parser:
             entity_id = self._parse_ident()
         while self._peek() == ".":
             self._advance()
-            entity_id = f"{entity_id}.{self._parse_ident()}"
+            entity_id = f"{entity_id}.{self._parse_name_segment()}"
         if self._peek() == "[":
             rng = self._parse_timespec_brackets()
             rng["entity"] = f"{namespace}:{entity_id}" if namespace is not None else entity_id
@@ -517,6 +526,19 @@ class _Parser:
         ident = match.group(0)
         self._advance(len(ident))
         return ident
+
+    def _parse_name_segment(self) -> str:
+        ident = self._match(_IDENT_RE)
+        if ident is not None:
+            segment = ident.group(0)
+            self._advance(len(segment))
+            return segment
+        uint = self._match(_UINT_RE)
+        if uint is not None:
+            segment = uint.group(0)
+            self._advance(len(segment))
+            return segment
+        raise self._error("PARSE", "expected name segment")
 
     def _parse_cmp(self) -> str:
         for op in _CMP_OPS:
