@@ -8,8 +8,9 @@ import sys
 from fractions import Fraction
 from pathlib import Path
 
-from editscript.ast import Selector, script_to_json
+from editscript.ast import Script, Selector, script_to_json
 from editscript.captions import cues_from_index, write_srt
+from editscript.diff import diff_scripts
 from editscript.errors import EditError
 from editscript.format import format_oe
 from editscript.ingest import ingest
@@ -55,6 +56,11 @@ def _build_parser() -> argparse.ArgumentParser:
     render_cmd = sub.add_parser("render")
     render_cmd.add_argument("--project", type=Path, required=True)
     render_cmd.add_argument("-o", type=Path, required=True, dest="output")
+
+    diff_cmd = sub.add_parser("diff")
+    diff_cmd.add_argument("ours", type=Path)
+    diff_cmd.add_argument("theirs", nargs="?", type=Path, default=None)
+    diff_cmd.add_argument("--project", type=Path, required=True)
     return parser
 
 
@@ -70,6 +76,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         return _cmd_peek(args.selector, args.project, args.out)
     if command == "render":
         return _cmd_render(args.project, args.output)
+    if command == "diff":
+        return _cmd_diff(args.ours, args.theirs, args.project)
     raise EditError("PARSE", f"unknown command: {command}")
 
 
@@ -103,6 +111,19 @@ def _cmd_render(project_dir: Path, out: Path) -> int:
     warning = render(project_dir, out)
     if warning is not None:
         print(json.dumps(warning), file=sys.stderr)
+    return 0
+
+
+def _cmd_diff(ours_path: Path, theirs_path: Path | None, project_dir: Path) -> int:
+    project = load_project(project_dir)
+    ours = parse_oe(_read_text(ours_path), fps=project.timeline.fps)
+    theirs: Script | None
+    if theirs_path is None:
+        theirs = None
+    else:
+        theirs = parse_oe(_read_text(theirs_path), fps=project.timeline.fps)
+    payload = diff_scripts(project, ours, theirs)
+    print(json.dumps(payload, indent=2))
     return 0
 
 
