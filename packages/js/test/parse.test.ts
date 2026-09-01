@@ -235,3 +235,40 @@ test("duration-shaped strings stay quoted", () => {
   assert.equal(twice.ops[0]?.params?.["text"], "2s");
   assert.ok(formatted.includes('text="2s"'));
 });
+
+test("parseOe reads juxtaposed cut ranges as a union", () => {
+  const script = parseOe("/cut [1s..2s] [4s..5s]\n");
+  const selector = script.ops[0]?.selector;
+  assert.equal(selector?.type, "union");
+  if (selector?.type !== "union") {
+    return;
+  }
+  assert.equal(selector.items.length, 2);
+  assert.equal(selector.items[0]?.type, "range");
+  assert.equal(selector.items[1]?.type, "range");
+});
+
+test("formatOe roundtrips juxtaposed cut ranges", () => {
+  const text = "/cut [1s..2s] [4s..5s]\n";
+  const once = parseOe(text);
+  const formatted = formatOe(once);
+  const twice = parseOe(formatted);
+  assert.deepEqual(sortKeys(once), sortKeys(twice));
+  assert.match(formatted, /\[1s\.\.2s\] \[4s\.\.5s\]/);
+});
+
+test("parseOe reads dotted numeric clip ids", () => {
+  const script = parseOe("/peek @clip-0.1");
+  assert.deepEqual(script.ops[0]?.selector, { type: "entity", id: "clip-0.1" });
+});
+
+test("entity-attached range is not a union", () => {
+  const script = parseOe("/cut @interview[src: 2:14..2:20]");
+  const selector = script.ops[0]?.selector;
+  assert.equal(selector?.type, "range");
+  if (selector?.type !== "range") {
+    return;
+  }
+  assert.equal(selector.entity, "interview");
+  assert.equal(selector.clock, "src");
+});

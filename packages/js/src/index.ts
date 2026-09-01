@@ -12,4 +12,5 @@ export type {
   Script,
   Selector,
   TimeValue,
+  UnionSelector,
 } from "./types.js";

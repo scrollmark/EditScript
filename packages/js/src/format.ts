@@ -10,6 +10,7 @@ import type {
   RangeSelector,
   Script,
   Selector,
+  UnionSelector,
 } from "./types.js";
 
 const IDENT_RE = /^[A-Za-z_][A-Za-z0-9_-]*$/;
@@ -106,6 +107,9 @@ function formatSelector(selector: Selector): string {
   }
   if (selector.type === "query") {
     return formatQuery(selector);
+  }
+  if (selector.type === "union") {
+    return selector.items.map(formatSelector).join(" ");
   }
   throw new EditError("PARSE", `unknown selector type: ${JSON.stringify(selector)}`);
 }
@@ -345,9 +349,17 @@ function isIdent(text: string): boolean {
   return IDENT_RE.test(text);
 }
 
+function isNameSegment(text: string): boolean {
+  return IDENT_RE.test(text) || /^[0-9]+$/.test(text);
+}
+
 function isDottedIdent(text: string): boolean {
   const parts = text.split(".");
-  return parts.length > 0 && parts.every(isIdent);
+  const first = parts[0];
+  if (first === undefined || !IDENT_RE.test(first)) {
+    return false;
+  }
+  return parts.every(isNameSegment);
 }
 
 function isTimeShaped(value: Record<string, unknown>): boolean {

@@ -34,7 +34,12 @@ export interface QuerySelector {
   any?: QueryPredicate[];
 }
 
-export type Selector = EntitySelector | RangeSelector | QuerySelector;
+export interface UnionSelector {
+  type: "union";
+  items: Selector[];
+}
+
+export type Selector = EntitySelector | RangeSelector | QuerySelector | UnionSelector;
 
 export interface Constraint {
   name: string;

@@ -10,6 +10,7 @@ import type {
   Script,
   Selector,
   TimeValue,
+  UnionSelector,
 } from "./types.js";
 
 export const CLOSED_VERBS: ReadonlySet<string> = new Set([
@@ -44,6 +45,7 @@ export const CLOSED_VERBS: ReadonlySet<string> = new Set([
 ]);
 
 const IDENT_RE = /[A-Za-z_][A-Za-z0-9_-]*/;
+const UINT_RE = /[0-9]+/;
 const DURATION_RE = /-?\d+(?:\.\d+)?(?:ms|s|f|b)(?![A-Za-z0-9_])/;
 const TIMECODE_RE = /\d+:\d+(?::\d+)?(?:\.\d+)?/;
 const NUMBER_RE = /-?\d+(?:\.\d+)?/;
@@ -187,6 +189,21 @@ class Parser {
   }
 
   parseSelectorMaybeJuxtaposed(): Record<string, unknown> {
+    const items = [this.parseAttachedSelector()];
+    while (this.continueStatement() && this.atSelectorStart()) {
+      items.push(this.parseAttachedSelector());
+    }
+    if (items.length === 1) {
+      const only = items[0];
+      if (only === undefined) {
+        throw this.error("PARSE", "expected selector");
+      }
+      return only;
+    }
+    return { type: "union", items };
+  }
+
+  parseAttachedSelector(): Record<string, unknown> {
     const selector = this.parseSelector();
     if (selector["type"] === "entity" && this.continueStatement() && this.peek() === "[") {
       const rng = this.parseRange();
@@ -234,7 +251,7 @@ class Parser {
     }
     while (this.peek() === ".") {
       this.advance();
-      entityId = `${entityId}.${this.parseIdent()}`;
+      entityId = `${entityId}.${this.parseNameSegment()}`;
     }
     if (this.peek() === "[") {
       const rng = this.parseTimespecBrackets();
@@ -657,6 +674,22 @@ class Parser {
     return ident;
   }
 
+  parseNameSegment(): string {
+    const ident = this.match(IDENT_RE);
+    if (ident !== null) {
+      const segment = ident[0];
+      this.advance(segment.length);
+      return segment;
+    }
+    const uint = this.match(UINT_RE);
+    if (uint !== null) {
+      const segment = uint[0];
+      this.advance(segment.length);
+      return segment;
+    }
+    throw this.error("PARSE", "expected name segment");
+  }
+
   parseCmp(): string {
     for (const op of CMP_OPS) {
       if (this.startsWith(op)) {
@@ -1051,6 +1084,17 @@ function selectorFromJson(data: unknown): Selector {
       throw new EditError("PARSE", "query selector any must be an array");
     }
     return { type: "query", any: anyRaw.map(predicateFromJson) };
+  }
+  if (selType === "union") {
+    const itemsRaw = obj["items"];
+    if (!Array.isArray(itemsRaw)) {
+      throw new EditError("PARSE", "union selector items must be an array");
+    }
+    const result: UnionSelector = {
+      type: "union",
+      items: itemsRaw.map(selectorFromJson),
+    };
+    return result;
   }
   throw new EditError("PARSE", `unknown selector type: ${JSON.stringify(selType)}`);
 }
